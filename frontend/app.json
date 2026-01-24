@@ -21,7 +21,10 @@
       "permissions": [
         "android.permission.READ_SMS"
       ],
-      "package": "com.smssmartview.app"
+      "package": "com.smssmartview.app",
+      "androidStatusBar": {
+        "backgroundColor": "#007AFF"
+      }
     },
     "web": {
       "bundler": "metro",
