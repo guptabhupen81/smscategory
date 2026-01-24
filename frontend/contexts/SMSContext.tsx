@@ -156,8 +156,111 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Mock SMS data for demo/testing
+  const getMockSMSData = (): SMSMessage[] => {
+    const now = Date.now();
+    return [
+      {
+        id: '1',
+        address: 'VM-HDFC',
+        body: 'Your OTP for HDFC Bank transaction is 456789. Valid for 5 minutes. Do not share with anyone.',
+        date: now - 1000 * 60 * 10, // 10 minutes ago
+        category: 'otp',
+        read: true,
+        displayAddress: 'HDFC',
+      },
+      {
+        id: '2',
+        address: 'AX-PAYTM',
+        body: 'Rs.500 debited from your Paytm wallet for payment to Amazon. Available balance: Rs.2,450.',
+        date: now - 1000 * 60 * 60 * 2, // 2 hours ago
+        category: 'transact',
+        read: true,
+        displayAddress: 'PAYTM',
+      },
+      {
+        id: '3',
+        address: 'FLIPKART',
+        body: 'SALE ALERT! Flat 50% OFF on Electronics. Use code FLIP50. Shop now!',
+        date: now - 1000 * 60 * 60 * 5, // 5 hours ago
+        category: 'promo',
+        read: true,
+        displayAddress: 'FLIPKART',
+      },
+      {
+        id: '4',
+        address: '+919876543210',
+        body: 'Hey! Are you free tomorrow for lunch?',
+        date: now - 1000 * 60 * 60 * 8, // 8 hours ago
+        category: 'personal',
+        read: true,
+        displayAddress: '+919876543210',
+      },
+      {
+        id: '5',
+        address: 'VK-AMAZON',
+        body: 'Your Amazon order #402-8392047-1234567 has been shipped and will be delivered by tomorrow.',
+        date: now - 1000 * 60 * 60 * 12, // 12 hours ago
+        category: 'others',
+        read: true,
+        displayAddress: 'AMAZON',
+      },
+      {
+        id: '6',
+        address: 'AD-ICICI',
+        body: 'Your ICICI Bank Account X1234 is credited with Rs.10,000 on 24-Jan-2026. Available balance: Rs.45,230.',
+        date: now - 1000 * 60 * 60 * 20, // 20 hours ago
+        category: 'transact',
+        read: true,
+        displayAddress: 'ICICI',
+      },
+      {
+        id: '7',
+        address: 'GOOGLE',
+        body: 'Your verification code is 123456. Use this code to verify your account.',
+        date: now - 1000 * 60 * 60 * 23, // 23 hours ago
+        category: 'otp',
+        read: true,
+        displayAddress: 'GOOGLE',
+      },
+      {
+        id: '8',
+        address: 'ZOMATO',
+        body: 'Get 60% OFF on your first 3 orders. Use code ZOMATO60. Limited time offer!',
+        date: now - 1000 * 60 * 60 * 25, // 25 hours ago (expired OTP if it were one)
+        category: 'promo',
+        read: true,
+        displayAddress: 'ZOMATO',
+      },
+      {
+        id: '9',
+        address: '+918765432109',
+        body: 'Thanks for the help today! Really appreciate it.',
+        date: now - 1000 * 60 * 60 * 30, // 30 hours ago
+        category: 'personal',
+        read: true,
+        displayAddress: '+918765432109',
+      },
+      {
+        id: '10',
+        address: 'BK-NETFLIX',
+        body: 'Your Netflix subscription payment of Rs.649 was successful. Valid until 24-Feb-2026.',
+        date: now - 1000 * 60 * 60 * 48, // 2 days ago
+        category: 'transact',
+        read: true,
+        displayAddress: 'NETFLIX',
+      },
+    ];
+  };
+
   // Read SMS messages from device
   const readSMSFromDevice = async (): Promise<SMSMessage[]> => {
+    // If SMS module is not available, return mock data
+    if (!SmsAndroid) {
+      console.log('Using mock SMS data for demo');
+      return getMockSMSData();
+    }
+
     return new Promise((resolve, reject) => {
       const filter = {
         box: 'inbox',
