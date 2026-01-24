@@ -19,9 +19,16 @@ interface SMSListProps {
 }
 
 export default function SMSList({ category }: SMSListProps) {
-  const { messages, moveMessage } = useSMS();
+  const { messages, moveMessage, refreshMessages, loading } = useSMS();
   const [selectedMessage, setSelectedMessage] = useState<SMSMessage | null>(null);
   const [moveModalVisible, setMoveModalVisible] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await refreshMessages();
+    setRefreshing(false);
+  };
 
   const categories = [
     { id: 'otp', name: 'OTP', icon: 'lock' },
