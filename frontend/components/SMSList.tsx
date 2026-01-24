@@ -136,10 +136,19 @@ export default function SMSList({ category }: SMSListProps) {
         renderItem={renderMessage}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#007AFF"
+            colors={['#007AFF']}
+          />
+        }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <MaterialIcons name="inbox" size={64} color="#C7C7CC" />
             <Text style={styles.emptyText}>No messages in this category</Text>
+            <Text style={styles.emptySubText}>Pull down to refresh</Text>
           </View>
         }
       />
