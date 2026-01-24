@@ -353,22 +353,25 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   // Check permission on mount
   useEffect(() => {
     const checkPermission = async () => {
-      if (Platform.OS === 'android') {
-        try {
-          const granted = await PermissionsAndroid.check(
-            PermissionsAndroid.PERMISSIONS.READ_SMS
-          );
-          setHasPermission(granted);
-          if (granted) {
-            await refreshMessages();
-          } else {
-            setLoading(false);
-          }
-        } catch (error) {
-          console.error('Error checking SMS permission:', error);
+      // For web or platforms without SMS support, use mock data
+      if (Platform.OS !== 'android' || !SmsAndroid) {
+        setHasPermission(true); // Set true to show demo mode
+        await refreshMessages();
+        return;
+      }
+
+      try {
+        const granted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.READ_SMS
+        );
+        setHasPermission(granted);
+        if (granted) {
+          await refreshMessages();
+        } else {
           setLoading(false);
         }
-      } else {
+      } catch (error) {
+        console.error('Error checking SMS permission:', error);
         setLoading(false);
       }
     };
