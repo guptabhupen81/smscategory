@@ -281,6 +281,11 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     marginTop: 16,
   },
+  emptySubText: {
+    fontSize: 14,
+    color: '#C7C7CC',
+    marginTop: 8,
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
