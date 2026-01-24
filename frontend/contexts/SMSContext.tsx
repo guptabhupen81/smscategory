@@ -1,7 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { PermissionsAndroid, Platform, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import SmsAndroid from 'react-native-sms-android';
+
+// Try to import SMS module, will be undefined on web/without native module
+let SmsAndroid: any;
+try {
+  SmsAndroid = require('react-native-sms-android');
+} catch (e) {
+  console.log('SMS module not available - using demo mode');
+}
 
 export interface SMSMessage {
   id: string;
