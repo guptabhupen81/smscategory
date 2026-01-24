@@ -301,8 +301,15 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   // Refresh messages
   const refreshMessages = async () => {
-    if (Platform.OS !== 'android') {
-      setLoading(false);
+    // For web and platforms without SMS support, use mock data
+    if (Platform.OS !== 'android' && !SmsAndroid) {
+      try {
+        setLoading(true);
+        const mockMessages = getMockSMSData();
+        setMessages(mockMessages);
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
