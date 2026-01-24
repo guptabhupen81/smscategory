@@ -8,6 +8,8 @@ import {
   Modal,
   Pressable,
   Alert,
+  RefreshControl,
+  Platform,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SMSMessage, useSMS } from '../contexts/SMSContext';
