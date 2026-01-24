@@ -16,7 +16,8 @@ export default function Index() {
 
   const handleGetStarted = async () => {
     if (Platform.OS !== 'android') {
-      alert('This app is only available on Android devices.');
+      // For web/iOS, go directly to demo mode
+      router.replace('/(tabs)/all');
       return;
     }
 
