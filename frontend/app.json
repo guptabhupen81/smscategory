@@ -13,13 +13,16 @@
       "bundleIdentifier": "com.smssmartview.app"
     },
     "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#007AFF"
+      },
       "edgeToEdgeEnabled": true,
       "permissions": [
         "android.permission.READ_SMS"
       ],
       "package": "com.smssmartview.app",
       "androidStatusBar": {
-        "backgroundColor": "#000000"
+        "backgroundColor": "#007AFF"
       }
     },
     "web": {
