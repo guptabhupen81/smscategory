@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "SMS Organizer",
-    "slug": "sms-organizer",
+    "name": "SMS SmartView",
+    "slug": "sms-smartview",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "smsorganizer",
+    "scheme": "smssmartview",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.smsorganizer.app"
+      "bundleIdentifier": "com.smssmartview.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +21,7 @@
       "permissions": [
         "android.permission.READ_SMS"
       ],
-      "package": "com.smsorganizer.app"
+      "package": "com.smssmartview.app"
     },
     "web": {
       "bundler": "metro",
