@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Platform } from 'react-native';
 
 export default function TabLayout() {
   return (
@@ -11,8 +12,8 @@ export default function TabLayout() {
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E5E5EA',
-          height: 60,
-          paddingBottom: 8,
+          height: Platform.OS === 'ios' ? 88 : 60,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
           paddingTop: 8,
         },
         tabBarLabelStyle: {
@@ -29,13 +30,13 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="all"
+        name="conversations"
         options={{
-          title: 'All',
+          title: 'Messages',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="inbox" size={size} color={color} />
+            <MaterialIcons name="chat-bubble" size={size} color={color} />
           ),
-          headerTitle: 'All Messages',
+          headerTitle: 'All Conversations',
         }}
       />
       <Tabs.Screen
@@ -66,16 +67,6 @@ export default function TabLayout() {
             <MaterialIcons name="local-offer" size={size} color={color} />
           ),
           headerTitle: 'Promotional',
-        }}
-      />
-      <Tabs.Screen
-        name="personal"
-        options={{
-          title: 'Personal',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons name="person" size={size} color={color} />
-          ),
-          headerTitle: 'Personal Messages',
         }}
       />
       <Tabs.Screen

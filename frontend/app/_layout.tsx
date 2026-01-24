@@ -7,8 +7,8 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SMSProvider>
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
       </SMSProvider>
     </SafeAreaProvider>
