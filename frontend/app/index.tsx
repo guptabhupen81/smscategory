@@ -40,7 +40,7 @@ export default function Index() {
     <View style={styles.container}>
       <View style={styles.content}>
         <MaterialIcons name="inbox" size={120} color="#007AFF" />
-        <Text style={styles.title}>SMS Organizer</Text>
+        <Text style={styles.title}>SMS SmartView</Text>
         <Text style={styles.subtitle}>
           Automatically organize your messages into categories:
         </Text>
