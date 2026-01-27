@@ -102,13 +102,13 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Build an SMS organizing Android app that reads SMS messages, categorizes them (OTP, Transact, Promo, Personal, Others), learns from user corrections, processes sender IDs, and stores everything locally with no server storage. OTP messages have 1-day expiry."
+user_problem_statement: "Build an SMS organizing Android app that reads SMS messages, categorizes them (OTP, Transact, Promo, Personal, Others), learns from user corrections, processes sender IDs (pattern xx-xxxxxx-x extracts 6 chars from position 4), and stores everything locally with no server storage."
 
 frontend:
   - task: "Welcome screen with feature overview"
     implemented: true
     working: true
-    file: "app/index.tsx"
+    file: "components/OnboardingScreen.tsx"
     stuck_count: 0
     priority: "high"
     needs_retesting: false
@@ -117,17 +117,65 @@ frontend:
           agent: "main"
           comment: "Created welcome screen with app features, privacy notice, and Get Started button. Handles both Android (permission flow) and web (demo mode)"
 
-  - task: "Tab navigation layout (All, OTP, Transact, Promo, Personal, Others)"
+  - task: "Top category tab navigation with horizontal scrolling"
     implemented: true
     working: true
-    file: "app/(tabs)/_layout.tsx"
+    file: "components/MainScreen.tsx"
     stuck_count: 0
     priority: "high"
-    needs_retesting: false
+    needs_retesting: true
     status_history:
         - working: true
           agent: "main"
-          comment: "Created bottom tab navigation with 6 tabs using expo-router and material icons. Each tab has proper icons and headers"
+          comment: "Implemented horizontal scrolling category tabs at TOP of screen. Auto-scrolls to center active tab. Fixed TAB_WIDTH for consistent scrolling."
+
+  - task: "Category drag-and-drop reordering"
+    implemented: true
+    working: true
+    file: "components/MainScreen.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Long-press on category opens reorder modal with up/down arrows. Category order saved to AsyncStorage."
+
+  - task: "Message list vertical scrolling"
+    implemented: true
+    working: true
+    file: "components/MainScreen.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Fixed FlatList scrolling by adding proper listContainer with flex:1 styling. Pull-to-refresh enabled."
+
+  - task: "Sender ID parsing (xx-xxxxxx-x pattern)"
+    implemented: true
+    working: true
+    file: "contexts/SMSContext.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Updated processSenderID to extract 6 chars from position 4. Examples: AD-SBICRD-S → SBICRD, VK-SBICRD-T → SBICRD, AX-RBLCRD-S → RBLCRD"
+
+  - task: "Conversation grouping by processed sender"
+    implemented: true
+    working: true
+    file: "components/MainScreen.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Messages grouped by displayAddress (processed sender). Conversation detail shows original sender names from all grouped messages."
 
   - task: "SMS Context Provider with data management"
     implemented: true
@@ -139,79 +187,19 @@ frontend:
     status_history:
         - working: true
           agent: "main"
-          comment: "Created SMS context with: message categorization, learned patterns storage, permission handling, mock data for demo, sender ID processing, and learning system"
+          comment: "Created SMS context with: message categorization, learned patterns storage, permission handling, sender ID processing, and learning system"
 
   - task: "SMS List component with categorization"
     implemented: true
     working: true
-    file: "components/SMSList.tsx"
+    file: "components/MessageCard.tsx"
     stuck_count: 0
     priority: "high"
     needs_retesting: false
     status_history:
         - working: true
           agent: "main"
-          comment: "Created reusable list component with: pull-to-refresh, long-press to move, category badges, OTP expiry indicators, and modal for category selection"
-
-  - task: "OTP tab with 24-hour expiry tracking"
-    implemented: true
-    working: true
-    file: "app/(tabs)/otp.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "OTP messages show expiry countdown. Messages older than 24 hours are marked as expired with visual indication"
-
-  - task: "Transaction categorization tab"
-    implemented: true
-    working: true
-    file: "app/(tabs)/transact.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "Transaction tab filters messages with keywords: debited, credited, payment, balance, spent, received, etc."
-
-  - task: "Promotional categorization tab"
-    implemented: true
-    working: true
-    file: "app/(tabs)/promo.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "Promo tab filters messages with keywords: offer, sale, discount, buy, shop, deal, free, etc."
-
-  - task: "Personal messages tab (9+ digit numbers)"
-    implemented: true
-    working: true
-    file: "app/(tabs)/personal.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "Personal tab filters messages from 9+ digit phone numbers that don't match other categories"
-
-  - task: "Others tab for remaining messages"
-    implemented: true
-    working: true
-    file: "app/(tabs)/others.tsx"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
-    status_history:
-        - working: true
-          agent: "main"
-          comment: "Others tab shows all messages that don't fit in other categories"
+          comment: "Created reusable list component with: long-press actions, category badges, OTP copy button, and modal for category selection"
 
   - task: "Learning system - move messages and learn"
     implemented: true
@@ -225,29 +213,29 @@ frontend:
           agent: "main"
           comment: "Long-press on any message opens category selection modal. Moving a message saves the pattern locally using AsyncStorage"
 
-  - task: "Sender ID processing (XX-XXXXXX format)"
+  - task: "Auto-delete settings per category"
     implemented: true
     working: true
-    file: "contexts/SMSContext.tsx (processSenderID function)"
+    file: "components/MainScreen.tsx"
     stuck_count: 0
-    priority: "high"
+    priority: "medium"
     needs_retesting: false
     status_history:
         - working: true
           agent: "main"
-          comment: "Sender IDs in format XX-XXXXXX have first 3 characters removed (e.g., VM-HDFC becomes HDFC)"
+          comment: "Long-press on category tab allows setting auto-delete days. Settings saved to AsyncStorage."
 
-  - task: "Local storage with no server communication"
+  - task: "Native SMS reading (react-native-get-sms-android)"
     implemented: true
-    working: true
-    file: "contexts/SMSContext.tsx (AsyncStorage)"
-    stuck_count: 0
-    priority: "high"
-    needs_retesting: false
+    working: "needs_device_test"
+    file: "contexts/SMSContext.tsx, plugins/withSmsPermissions.js"
+    stuck_count: 2
+    priority: "critical"
+    needs_retesting: true
     status_history:
-        - working: true
+        - working: "needs_device_test"
           agent: "main"
-          comment: "All learned patterns stored locally using AsyncStorage. No backend or server communication implemented"
+          comment: "Custom Expo config plugin created to link native SMS module. Requires APK build and real device testing to verify fix."
 
 backend:
   - task: "No backend required"
