@@ -753,7 +753,11 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   listContent: {
+    paddingBottom: 20,
+  },
+  emptyListContent: {
     flexGrow: 1,
+    justifyContent: 'center',
     paddingBottom: 20,
   },
   conversationItem: {
