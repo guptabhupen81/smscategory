@@ -315,10 +315,10 @@ export function SMSProvider({ children }: { children: ReactNode }) {
         maxCount: 1000, // Read up to 1000 messages
       };
 
-      console.log('Calling SmsAndroid.list with filter:', filter);
+      console.log('Calling SmsModule.list with filter:', filter);
 
       try {
-        SmsAndroid.list(
+        SmsModule.list(
           JSON.stringify(filter),
           (fail: string) => {
             console.error('Failed to read SMS:', fail);
