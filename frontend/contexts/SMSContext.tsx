@@ -1,14 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
-import { PermissionsAndroid, Platform, Alert, Linking } from 'react-native';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { PermissionsAndroid, Platform, Alert, Linking, NativeModules } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Try to import SMS module, will be undefined on web/without native module
-let SmsAndroid: any;
-try {
-  SmsAndroid = require('react-native-sms-android');
-} catch (e) {
-  console.log('SMS module not available - using demo mode');
-}
+// Import the correct SMS reading module
+const { SmsAndroid } = NativeModules;
 
 export interface SMSMessage {
   id: string;
@@ -38,7 +33,7 @@ interface LearnedPattern {
 }
 
 interface AutoDeleteSettings {
-  [category: string]: number; // days until auto-delete
+  [category: string]: number;
 }
 
 interface SMSContextType {
@@ -67,10 +62,15 @@ interface SMSContextType {
 const SMSContext = createContext<SMSContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  LEARNED_PATTERNS: 'learned_patterns',
-  AUTO_DELETE: 'auto_delete_settings',
-  FIRST_LAUNCH: 'first_launch_complete',
-  LAST_CLEANUP_DATE: 'last_cleanup_date',
+  LEARNED_PATTERNS: 'sms_learned_patterns',
+  AUTO_DELETE: 'sms_auto_delete_settings',
+  FIRST_LAUNCH: 'sms_first_launch_complete',
+  LAST_CLEANUP_DATE: 'sms_last_cleanup_date',
+};
+
+// Check if SMS module is available (only on Android with native module)
+const isSmsModuleAvailable = (): boolean => {
+  return Platform.OS === 'android' && SmsAndroid !== null && SmsAndroid !== undefined;
 };
 
 export function SMSProvider({ children }: { children: ReactNode }) {
@@ -81,7 +81,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   const [learnedPatterns, setLearnedPatterns] = useState<LearnedPattern[]>([]);
   const [isFirstLaunch, setIsFirstLaunch] = useState(true);
   const [loadingProgress, setLoadingProgress] = useState({ current: 0, total: 0 });
-  const [autoDeleteSettings, setAutoDeleteSettings] = useState<AutoDeleteSettings>({});
+  const [autoDeleteSettings, setAutoDeleteSettingsState] = useState<AutoDeleteSettings>({});
   const [deletedMessagesCount, setDeletedMessagesCount] = useState(0);
   const [selectedMessages, setSelectedMessages] = useState<string[]>([]);
 
@@ -99,7 +99,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       ]);
 
       if (patterns) setLearnedPatterns(JSON.parse(patterns));
-      if (autoDelete) setAutoDeleteSettings(JSON.parse(autoDelete));
+      if (autoDelete) setAutoDeleteSettingsState(JSON.parse(autoDelete));
       setIsFirstLaunch(firstLaunch !== 'true');
     } catch (error) {
       console.error('Error loading settings:', error);
@@ -117,7 +117,6 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   const saveLearnedPattern = async (pattern: LearnedPattern) => {
     try {
-      // Update existing pattern or add new
       const existingIndex = learnedPatterns.findIndex(p => p.sender === pattern.sender);
       let updatedPatterns: LearnedPattern[];
       
@@ -139,7 +138,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     try {
       const updated = { ...autoDeleteSettings, [category]: days };
       await AsyncStorage.setItem(STORAGE_KEYS.AUTO_DELETE, JSON.stringify(updated));
-      setAutoDeleteSettings(updated);
+      setAutoDeleteSettingsState(updated);
       Alert.alert('Auto-Delete Set', `Messages in ${category.toUpperCase()} will be deleted after ${days} days.`);
     } catch (error) {
       console.error('Error setting auto-delete:', error);
@@ -148,6 +147,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   // Process sender ID (remove first 3 chars if format XX-XXXXXX)
   const processSenderID = (address: string): string => {
+    if (!address) return 'Unknown';
     const pattern = /^[A-Z]{2}-[A-Z0-9]{6,}$/i;
     if (pattern.test(address)) {
       return address.substring(3);
@@ -158,7 +158,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   // Categorize message based on keywords and patterns
   const categorizeMessage = (address: string, body: string): string => {
     const displayAddress = processSenderID(address);
-    const lowerBody = body.toLowerCase();
+    const lowerBody = (body || '').toLowerCase();
 
     // Check learned patterns first
     const learnedPattern = learnedPatterns.find(p => 
@@ -170,8 +170,13 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     }
 
     // OTP keywords
-    const otpKeywords = ['otp', 'verification', 'passcode', 'code is', 'verify', 'authentication', 'one time password', 'one-time', 'pin is'];
+    const otpKeywords = ['otp', 'verification code', 'passcode', 'code is', 'verify', 'authentication', 'one time password', 'one-time', 'pin is', 'security code'];
     if (otpKeywords.some(keyword => lowerBody.includes(keyword))) {
+      return 'otp';
+    }
+
+    // Also check for OTP patterns (4-8 digit codes with context)
+    if (/\b\d{4,8}\b/.test(body) && (lowerBody.includes('code') || lowerBody.includes('otp') || lowerBody.includes('verify'))) {
       return 'otp';
     }
 
@@ -179,7 +184,8 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     const transactKeywords = [
       'debited', 'credited', 'payment', 'balance', 'spent', 'received', 
       'paid', 'transaction', 'transfer', 'withdraw', 'deposit',
-      '₹', '$', 'rs.', 'inr', 'usd', 'account', 'bank', 'upi'
+      '₹', '$', 'rs.', 'rs ', 'inr', 'usd', 'account', 'bank', 'upi',
+      'a/c', 'acct', 'amt', 'avl bal', 'available balance'
     ];
     if (transactKeywords.some(keyword => lowerBody.includes(keyword))) {
       return 'transact';
@@ -189,16 +195,20 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     const promoKeywords = [
       'offer', 'sale', 'discount', 'buy', 'shop', 'deal', 'free',
       'coupon', 'limited time', 'hurry', 'exclusive', 'promotion',
-      'off', 'cashback', 'reward', 'win', 'lucky'
+      '% off', 'cashback', 'reward', 'win', 'lucky', 'congratulations',
+      'claim', 'redeem', 'voucher', 'gift'
     ];
     if (promoKeywords.some(keyword => lowerBody.includes(keyword))) {
       return 'promo';
     }
 
-    // Personal: 9+ digit phone numbers
-    const digitsOnly = address.replace(/\D/g, '');
-    if (digitsOnly.length >= 9 && /^\d+$/.test(digitsOnly)) {
-      return 'personal';
+    // Personal: 9+ digit phone numbers (mobile numbers)
+    const digitsOnly = (address || '').replace(/\D/g, '');
+    if (digitsOnly.length >= 9 && digitsOnly.length <= 15) {
+      // Check if it's mostly digits (personal number)
+      if (/^\+?\d[\d\s-]{8,}$/.test(address || '')) {
+        return 'personal';
+      }
     }
 
     return 'others';
@@ -207,9 +217,10 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   // Request SMS permission
   const requestPermission = async (): Promise<boolean> => {
     if (Platform.OS !== 'android') {
-      // For web demo, grant permission
-      setHasPermission(true);
-      return true;
+      console.log('SMS reading only available on Android');
+      setHasPermission(false);
+      setPermissionDenied(true);
+      return false;
     }
 
     try {
@@ -227,6 +238,8 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       setHasPermission(hasPermissionResult);
       setPermissionDenied(!hasPermissionResult);
 
+      console.log('SMS Permission result:', granted, 'Has permission:', hasPermissionResult);
+
       return hasPermissionResult;
     } catch (error) {
       console.error('Error requesting SMS permission:', error);
@@ -242,7 +255,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       const today = new Date().toDateString();
       
       if (lastCleanup === today) {
-        return msgs; // Already cleaned today
+        return msgs;
       }
 
       const now = Date.now();
@@ -255,7 +268,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
           const ageInDays = (now - msg.date) / (1000 * 60 * 60 * 24);
           if (ageInDays > daysToDelete) {
             deletedCount++;
-            continue; // Skip this message (delete it)
+            continue;
           }
         }
         remainingMessages.push(msg);
@@ -275,101 +288,123 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   const clearDeletedCount = () => setDeletedMessagesCount(0);
 
-  // Generate demo data for web preview
-  const getDemoMessages = (): SMSMessage[] => {
-    const now = Date.now();
-    return [
-      { id: '1', address: 'VM-HDFC', body: 'Your OTP for HDFC Bank is 456789. Valid for 5 minutes. Do not share.', date: now - 1000 * 60 * 5, category: 'otp', read: true, displayAddress: 'HDFC' },
-      { id: '2', address: 'VM-HDFC', body: 'Your OTP is 123456 for login. Expires in 10 mins.', date: now - 1000 * 60 * 60 * 2, category: 'otp', read: true, displayAddress: 'HDFC' },
-      { id: '3', address: 'AX-PAYTM', body: 'Rs.500 debited from Paytm wallet for Amazon. Balance: Rs.2,450.', date: now - 1000 * 60 * 30, category: 'transact', read: true, displayAddress: 'PAYTM' },
-      { id: '4', address: 'AD-ICICI', body: 'Your ICICI Account X1234 credited with Rs.25,000. Avl Bal: Rs.45,230.', date: now - 1000 * 60 * 60 * 3, category: 'transact', read: true, displayAddress: 'ICICI' },
-      { id: '5', address: 'VK-AMAZON', body: 'Your order #402-8392047 shipped! Track: amzn.in/track', date: now - 1000 * 60 * 60 * 6, category: 'others', read: true, displayAddress: 'AMAZON' },
-      { id: '6', address: 'VK-AMAZON', body: 'Your package delivered. Rate your experience!', date: now - 1000 * 60 * 60 * 24, category: 'others', read: true, displayAddress: 'AMAZON' },
-      { id: '7', address: 'FLIPKART', body: 'MEGA SALE! Flat 60% OFF on Electronics. Use code FLIP60. Shop now!', date: now - 1000 * 60 * 60 * 8, category: 'promo', read: true, displayAddress: 'FLIPKART' },
-      { id: '8', address: 'ZOMATO', body: 'Hungry? Get 50% OFF on first 3 orders. Code: ZOMATO50', date: now - 1000 * 60 * 60 * 12, category: 'promo', read: true, displayAddress: 'ZOMATO' },
-      { id: '9', address: '+919876543210', body: 'Hey! Are you free for lunch tomorrow?', date: now - 1000 * 60 * 60 * 4, category: 'personal', read: true, displayAddress: '+919876543210' },
-      { id: '10', address: '+919876543210', body: 'Thanks for the help today! Really appreciate it.', date: now - 1000 * 60 * 60 * 28, category: 'personal', read: true, displayAddress: '+919876543210' },
-      { id: '11', address: '+918765432109', body: 'Meeting rescheduled to 3 PM. See you there!', date: now - 1000 * 60 * 60 * 5, category: 'personal', read: true, displayAddress: '+918765432109' },
-      { id: '12', address: 'GOOGLE', body: 'G-234567 is your Google verification code.', date: now - 1000 * 60 * 15, category: 'otp', read: true, displayAddress: 'GOOGLE' },
-      { id: '13', address: 'BK-NETFLIX', body: 'Netflix payment Rs.649 successful. Valid until 24-Feb-2026.', date: now - 1000 * 60 * 60 * 48, category: 'transact', read: true, displayAddress: 'NETFLIX' },
-      { id: '14', address: 'SWIGGY', body: 'Flash Sale! 40% OFF on all orders above Rs.199. Order now!', date: now - 1000 * 60 * 60 * 18, category: 'promo', read: true, displayAddress: 'SWIGGY' },
-    ];
-  };
-
-  // Read SMS messages from device
+  // Read SMS messages from device using react-native-get-sms-android
   const readSMSFromDevice = async (onProgress?: (current: number, total: number) => void): Promise<SMSMessage[]> => {
-    // If SMS module is not available, return demo data for web preview
-    if (!SmsAndroid) {
-      console.log('SMS module not available - using demo data for preview');
-      const demoMessages = getDemoMessages();
-      // Simulate progress for demo
-      for (let i = 0; i < demoMessages.length; i++) {
-        if (onProgress) onProgress(i + 1, demoMessages.length);
-        await new Promise(resolve => setTimeout(resolve, 50));
-      }
-      return demoMessages;
+    console.log('readSMSFromDevice called, module available:', isSmsModuleAvailable());
+    
+    if (!isSmsModuleAvailable()) {
+      console.log('SMS module not available on this platform');
+      Alert.alert(
+        'SMS Module Not Available',
+        'SMS reading requires a native Android build. Please ensure you are running on a real Android device with the app properly built.'
+      );
+      return [];
     }
 
     return new Promise((resolve, reject) => {
       const filter = {
         box: 'inbox',
+        maxCount: 1000, // Read up to 1000 messages
       };
 
-      SmsAndroid.list(
-        JSON.stringify(filter),
-        (fail: any) => {
-          console.error('Failed to read SMS:', fail);
-          reject(fail);
-        },
-        (count: number, smsList: string) => {
-          try {
-            const smsArray = JSON.parse(smsList);
-            const total = smsArray.length;
-            const processedMessages: SMSMessage[] = [];
+      console.log('Calling SmsAndroid.list with filter:', filter);
 
-            for (let i = 0; i < smsArray.length; i++) {
-              const sms = smsArray[i];
-              const displayAddress = processSenderID(sms.address);
-              const category = categorizeMessage(sms.address, sms.body);
+      try {
+        SmsAndroid.list(
+          JSON.stringify(filter),
+          (fail: string) => {
+            console.error('Failed to read SMS:', fail);
+            Alert.alert('Error', 'Failed to read SMS messages: ' + fail);
+            reject(new Error(fail));
+          },
+          (count: number, smsList: string) => {
+            console.log('SMS read success, count:', count);
+            try {
+              const smsArray = JSON.parse(smsList);
+              const total = smsArray.length;
+              console.log('Parsed SMS array, length:', total);
+              
+              const processedMessages: SMSMessage[] = [];
 
-              processedMessages.push({
-                id: String(sms._id),
-                address: sms.address,
-                body: sms.body,
-                date: parseInt(sms.date),
-                category: category as any,
-                read: sms.read === 1,
-                displayAddress,
-              });
+              for (let i = 0; i < smsArray.length; i++) {
+                const sms = smsArray[i];
+                const address = sms.address || 'Unknown';
+                const body = sms.body || '';
+                const displayAddress = processSenderID(address);
+                const category = categorizeMessage(address, body);
+
+                processedMessages.push({
+                  id: String(sms._id || i),
+                  address: address,
+                  body: body,
+                  date: parseInt(sms.date) || Date.now(),
+                  category: category as any,
+                  read: sms.read === 1 || sms.read === '1',
+                  displayAddress,
+                });
+
+                if (onProgress && i % 10 === 0) {
+                  onProgress(i + 1, total);
+                }
+              }
 
               if (onProgress) {
-                onProgress(i + 1, total);
+                onProgress(total, total);
               }
-            }
 
-            resolve(processedMessages);
-          } catch (error) {
-            reject(error);
+              console.log('Processed messages count:', processedMessages.length);
+              resolve(processedMessages);
+            } catch (parseError) {
+              console.error('Error parsing SMS list:', parseError);
+              reject(parseError);
+            }
           }
-        }
-      );
+        );
+      } catch (error) {
+        console.error('Error calling SmsAndroid.list:', error);
+        reject(error);
+      }
     });
   };
 
   // Refresh messages
   const refreshMessages = async () => {
+    console.log('refreshMessages called');
     try {
       setLoading(true);
       
+      // Check permission first
+      if (Platform.OS === 'android') {
+        const permissionGranted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.READ_SMS
+        );
+        console.log('Permission check result:', permissionGranted);
+        
+        if (!permissionGranted) {
+          console.log('SMS permission not granted');
+          setHasPermission(false);
+          setLoading(false);
+          return;
+        }
+        setHasPermission(true);
+      }
+
       const smsMessages = await readSMSFromDevice((current, total) => {
         setLoadingProgress({ current, total });
       });
       
+      console.log('Read messages count:', smsMessages.length);
+      
       // Apply auto-delete
       const cleanedMessages = await performAutoDelete(smsMessages);
+      
+      // Sort by date (newest first)
+      cleanedMessages.sort((a, b) => b.date - a.date);
+      
       setMessages(cleanedMessages);
     } catch (error) {
       console.error('Error refreshing messages:', error);
+      Alert.alert('Error', 'Failed to load messages. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -388,7 +423,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
     // Extract keywords from message body for learning
     const words = message.body.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-    const keywords = words.slice(0, 5); // Take first 5 significant words
+    const keywords = words.slice(0, 5);
 
     // Save learned pattern
     const pattern: LearnedPattern = {
@@ -398,17 +433,17 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       timestamp: Date.now(),
     };
     await saveLearnedPattern(pattern);
+    
+    Alert.alert('Category Changed', `Message moved to ${newCategory.toUpperCase()}. App will learn from this.`);
   };
 
   // Delete messages
   const deleteMessages = async (messageIds: string[]) => {
-    // Note: Actual device deletion requires WRITE_SMS permission and ContentResolver
-    // For now, just remove from local state
     const updatedMessages = messages.filter(m => !messageIds.includes(m.id));
     setMessages(updatedMessages);
     setSelectedMessages([]);
     
-    Alert.alert('Deleted', `${messageIds.length} message(s) removed.`);
+    Alert.alert('Deleted', `${messageIds.length} message(s) removed from view.`);
   };
 
   // Reply to message
@@ -433,11 +468,8 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       await Clipboard.setStringAsync(text);
       Alert.alert('Copied', 'Text copied to clipboard');
     } catch (error) {
-      // Fallback for web
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        navigator.clipboard.writeText(text);
-        Alert.alert('Copied', 'Text copied to clipboard');
-      }
+      console.error('Clipboard error:', error);
+      Alert.alert('Error', 'Failed to copy to clipboard');
     }
   };
 
@@ -455,8 +487,10 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   // Initial permission check
   useEffect(() => {
     const checkInitialState = async () => {
-      if (Platform.OS !== 'android' || !SmsAndroid) {
-        // Web/demo mode - show onboarding
+      console.log('Checking initial state, Platform:', Platform.OS);
+      
+      if (Platform.OS !== 'android') {
+        console.log('Not Android, skipping SMS check');
         setLoading(false);
         return;
       }
@@ -465,11 +499,14 @@ export function SMSProvider({ children }: { children: ReactNode }) {
         const granted = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.READ_SMS
         );
+        console.log('Initial permission check:', granted);
         setHasPermission(granted);
         
         if (granted && !isFirstLaunch) {
+          console.log('Has permission and not first launch, loading messages');
           await refreshMessages();
         } else {
+          console.log('Either no permission or first launch');
           setLoading(false);
         }
       } catch (error) {
