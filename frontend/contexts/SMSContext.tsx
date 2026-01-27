@@ -275,12 +275,39 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   const clearDeletedCount = () => setDeletedMessagesCount(0);
 
+  // Generate demo data for web preview
+  const getDemoMessages = (): SMSMessage[] => {
+    const now = Date.now();
+    return [
+      { id: '1', address: 'VM-HDFC', body: 'Your OTP for HDFC Bank is 456789. Valid for 5 minutes. Do not share.', date: now - 1000 * 60 * 5, category: 'otp', read: true, displayAddress: 'HDFC' },
+      { id: '2', address: 'VM-HDFC', body: 'Your OTP is 123456 for login. Expires in 10 mins.', date: now - 1000 * 60 * 60 * 2, category: 'otp', read: true, displayAddress: 'HDFC' },
+      { id: '3', address: 'AX-PAYTM', body: 'Rs.500 debited from Paytm wallet for Amazon. Balance: Rs.2,450.', date: now - 1000 * 60 * 30, category: 'transact', read: true, displayAddress: 'PAYTM' },
+      { id: '4', address: 'AD-ICICI', body: 'Your ICICI Account X1234 credited with Rs.25,000. Avl Bal: Rs.45,230.', date: now - 1000 * 60 * 60 * 3, category: 'transact', read: true, displayAddress: 'ICICI' },
+      { id: '5', address: 'VK-AMAZON', body: 'Your order #402-8392047 shipped! Track: amzn.in/track', date: now - 1000 * 60 * 60 * 6, category: 'others', read: true, displayAddress: 'AMAZON' },
+      { id: '6', address: 'VK-AMAZON', body: 'Your package delivered. Rate your experience!', date: now - 1000 * 60 * 60 * 24, category: 'others', read: true, displayAddress: 'AMAZON' },
+      { id: '7', address: 'FLIPKART', body: 'MEGA SALE! Flat 60% OFF on Electronics. Use code FLIP60. Shop now!', date: now - 1000 * 60 * 60 * 8, category: 'promo', read: true, displayAddress: 'FLIPKART' },
+      { id: '8', address: 'ZOMATO', body: 'Hungry? Get 50% OFF on first 3 orders. Code: ZOMATO50', date: now - 1000 * 60 * 60 * 12, category: 'promo', read: true, displayAddress: 'ZOMATO' },
+      { id: '9', address: '+919876543210', body: 'Hey! Are you free for lunch tomorrow?', date: now - 1000 * 60 * 60 * 4, category: 'personal', read: true, displayAddress: '+919876543210' },
+      { id: '10', address: '+919876543210', body: 'Thanks for the help today! Really appreciate it.', date: now - 1000 * 60 * 60 * 28, category: 'personal', read: true, displayAddress: '+919876543210' },
+      { id: '11', address: '+918765432109', body: 'Meeting rescheduled to 3 PM. See you there!', date: now - 1000 * 60 * 60 * 5, category: 'personal', read: true, displayAddress: '+918765432109' },
+      { id: '12', address: 'GOOGLE', body: 'G-234567 is your Google verification code.', date: now - 1000 * 60 * 15, category: 'otp', read: true, displayAddress: 'GOOGLE' },
+      { id: '13', address: 'BK-NETFLIX', body: 'Netflix payment Rs.649 successful. Valid until 24-Feb-2026.', date: now - 1000 * 60 * 60 * 48, category: 'transact', read: true, displayAddress: 'NETFLIX' },
+      { id: '14', address: 'SWIGGY', body: 'Flash Sale! 40% OFF on all orders above Rs.199. Order now!', date: now - 1000 * 60 * 60 * 18, category: 'promo', read: true, displayAddress: 'SWIGGY' },
+    ];
+  };
+
   // Read SMS messages from device
   const readSMSFromDevice = async (onProgress?: (current: number, total: number) => void): Promise<SMSMessage[]> => {
-    // If SMS module is not available, return empty (no demo data)
+    // If SMS module is not available, return demo data for web preview
     if (!SmsAndroid) {
-      console.log('SMS module not available');
-      return [];
+      console.log('SMS module not available - using demo data for preview');
+      const demoMessages = getDemoMessages();
+      // Simulate progress for demo
+      for (let i = 0; i < demoMessages.length; i++) {
+        if (onProgress) onProgress(i + 1, demoMessages.length);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return demoMessages;
     }
 
     return new Promise((resolve, reject) => {
