@@ -1,9 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { PermissionsAndroid, Platform, Alert, Linking, NativeModules } from 'react-native';
+import { PermissionsAndroid, Platform, Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Import the correct SMS reading module
-const { SmsAndroid } = NativeModules;
+// Import SMS module - this package exports NativeModules.Sms
+let SmsModule: any = null;
+try {
+  SmsModule = require('react-native-get-sms-android');
+  console.log('SMS Module loaded:', SmsModule ? 'SUCCESS' : 'NULL');
+} catch (error) {
+  console.log('Failed to load SMS module:', error);
+}
 
 export interface SMSMessage {
   id: string;
