@@ -4,7 +4,6 @@
     "slug": "sms-smartview",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
     "scheme": "smssmartview",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -20,10 +19,7 @@
       "permissions": [
         "android.permission.READ_SMS"
       ],
-      "package": "com.smssmartview.app",
-      "androidStatusBar": {
-        "backgroundColor": "#007AFF"
-      }
+      "package": "com.smssmartview.app"
     },
     "web": {
       "bundler": "metro",
@@ -40,9 +36,7 @@
           "resizeMode": "contain",
           "backgroundColor": "#000000"
         }
-      ],
-      "expo-font",
-      "expo-web-browser"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
