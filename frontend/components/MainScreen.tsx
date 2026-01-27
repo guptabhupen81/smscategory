@@ -646,12 +646,14 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 12,
     marginHorizontal: 4,
     borderRadius: 20,
     backgroundColor: THEME.primaryLight + '15',
-    minWidth: 80,
+    width: TAB_WIDTH - 8,
+    minWidth: TAB_WIDTH - 8,
   },
   tabActive: {
     backgroundColor: THEME.primary,
