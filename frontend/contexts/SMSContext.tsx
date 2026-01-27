@@ -153,14 +153,39 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Process sender ID (remove first 3 chars if format XX-XXXXXX)
+  // Process sender ID 
+  // Pattern: XX-YYYYYY-Z (e.g., AD-SBICRD-S → SBICRD)
+  // Extract 6 characters from position 4 (after first hyphen)
+  // Handles patterns like: AD-SBICRD-S, AX-SBICRD-S, VK-SBICRD-T, AX-RBLCRD-S, AX-TATACL-S
   const processSenderID = (address: string): string => {
     if (!address) return 'Unknown';
-    const pattern = /^[A-Z]{2}-[A-Z0-9]{6,}$/i;
-    if (pattern.test(address)) {
-      return address.substring(3);
+    
+    // Pattern: XX-YYYYYY-Z where XX is 2 chars prefix, YYYYYY is sender (6 chars), Z is suffix
+    const fullPattern = /^[A-Z]{2}-([A-Z0-9]{6})-[A-Z]$/i;
+    const match = address.match(fullPattern);
+    if (match) {
+      return match[1]; // Return the 6-character sender ID (e.g., SBICRD)
     }
+    
+    // Also handle pattern without suffix: XX-YYYYYY
+    const shortPattern = /^[A-Z]{2}-([A-Z0-9]{4,})$/i;
+    const shortMatch = address.match(shortPattern);
+    if (shortMatch) {
+      return shortMatch[1]; // Return sender part after prefix
+    }
+    
+    // If it's a phone number (9+ digits), return as-is
+    const digitsOnly = address.replace(/\D/g, '');
+    if (digitsOnly.length >= 9) {
+      return address;
+    }
+    
     return address;
+  };
+
+  // Get original sender name (for display in conversation detail)
+  const getOriginalSender = (address: string): string => {
+    return address || 'Unknown';
   };
 
   // Categorize message based on keywords and patterns
