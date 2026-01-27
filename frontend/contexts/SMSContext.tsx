@@ -361,14 +361,6 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     try {
       setLoading(true);
       
-      // For web/demo, don't load any messages if no permission
-      if (Platform.OS !== 'android' || !SmsAndroid) {
-        // No demo data - user needs real device
-        setMessages([]);
-        setLoading(false);
-        return;
-      }
-
       const smsMessages = await readSMSFromDevice((current, total) => {
         setLoadingProgress({ current, total });
       });
