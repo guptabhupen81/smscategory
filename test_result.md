@@ -252,19 +252,21 @@ backend:
 
 metadata:
   created_by: "main_agent"
-  version: "1.0"
-  test_sequence: 0
+  version: "1.1"
+  test_sequence: 1
   run_ui: false
 
 test_plan:
   current_focus:
-    - "All frontend components working"
-    - "Demo mode with mock data operational"
-    - "Ready for EAS build for real SMS functionality"
-  stuck_tasks: []
+    - "Message list vertical scrolling"
+    - "Category bar horizontal scrolling"
+    - "Sender ID parsing with new pattern"
+    - "Native SMS reading on Android device"
+  stuck_tasks: 
+    - "Native SMS reading (requires APK build test)"
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
     - agent: "main"
-      message: "SMS Organizer app MVP completed. All UI components working with mock data. The app demonstrates all required features: SMS categorization (OTP, Transact, Promo, Personal, Others), learning system, sender ID processing, local storage, and 24-hour OTP expiry. Currently working in demo mode on web. For actual SMS reading on Android devices, user needs to create an EAS development or production build."
+      message: "Fixed UI/UX issues reported by user: 1) Message list scrolling - added flex:1 container wrapper for FlatList, 2) Category bar scrolling - improved auto-scroll to center active tab with TAB_WIDTH constant, 3) Sender ID parsing - updated to extract 6 chars from position 4 for pattern xx-xxxxxx-x (e.g., AD-SBICRD-S → SBICRD), 4) Category reordering - modal with up/down arrows. expo-doctor passes all 17 checks. Ready for APK build to test native SMS reading."
