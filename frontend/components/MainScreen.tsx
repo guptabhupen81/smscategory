@@ -131,11 +131,17 @@ export default function MainScreen() {
     }
   }, [isFirstLaunch, hasPermission]);
 
-  // Scroll to active category tab
+  // Scroll to active category tab - improved to center the tab
   useEffect(() => {
     if (tabScrollRef.current && currentCategoryIndex >= 0) {
-      const scrollPosition = currentCategoryIndex * 100; // Approximate tab width
-      tabScrollRef.current.scrollTo({ x: Math.max(0, scrollPosition - 50), animated: true });
+      // Calculate scroll position to center the active tab
+      const tabOffset = currentCategoryIndex * TAB_WIDTH;
+      const centerOffset = (SCREEN_WIDTH - TAB_WIDTH) / 2;
+      const scrollPosition = Math.max(0, tabOffset - centerOffset + 40);
+      
+      setTimeout(() => {
+        tabScrollRef.current?.scrollTo({ x: scrollPosition, animated: true });
+      }, 100);
     }
   }, [currentCategoryIndex]);
 
