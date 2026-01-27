@@ -434,63 +434,64 @@ export default function MainScreen() {
         </View>
       )}
 
-      {/* Conversations List - Fixed scrolling */}
-      <FlatList
-        data={conversations}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.conversationItem}
-            onPress={() => setSelectedConversation(item)}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
-              <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
-            </View>
-            <View style={styles.conversationContent}>
-              <View style={styles.conversationHeader}>
-                <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
-                <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
+      {/* Conversations List - Fixed scrolling with proper flex */}
+      <View style={styles.listContainer}>
+        <FlatList
+          ref={flatListRef}
+          data={conversations}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.conversationItem}
+              onPress={() => setSelectedConversation(item)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
+                <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
               </View>
-              <View style={styles.messagePreview}>
-                <Text style={styles.lastMessage} numberOfLines={2}>
-                  {item.lastMessage.body}
-                </Text>
-                {item.messages.length > 1 && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{item.messages.length}</Text>
-                  </View>
-                )}
+              <View style={styles.conversationContent}>
+                <View style={styles.conversationHeader}>
+                  <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
+                  <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
+                </View>
+                <View style={styles.messagePreview}>
+                  <Text style={styles.lastMessage} numberOfLines={2}>
+                    {item.lastMessage.body}
+                  </Text>
+                  {item.messages.length > 1 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{item.messages.length}</Text>
+                    </View>
+                  )}
+                </View>
               </View>
+            </TouchableOpacity>
+          )}
+          keyExtractor={item => item.sender}
+          contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
+          showsVerticalScrollIndicator={true}
+          bounces={true}
+          scrollEnabled={true}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[THEME.primary]}
+              tintColor={THEME.primary}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
+              <Text style={styles.emptyText}>No messages</Text>
+              <Text style={styles.emptySubText}>
+                {currentCategory === 'all'
+                  ? 'Pull down to refresh'
+                  : `No ${currentCategory.toUpperCase()} messages found`}
+              </Text>
             </View>
-          </TouchableOpacity>
-        )}
-        keyExtractor={item => item.sender}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={true}
-        bounces={true}
-        overScrollMode="always"
-        nestedScrollEnabled={true}
-        onTouchStart={() => {}} // Enable touch
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[THEME.primary]}
-            tintColor={THEME.primary}
-          />
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
-            <Text style={styles.emptyText}>No messages</Text>
-            <Text style={styles.emptySubText}>
-              {currentCategory === 'all'
-                ? 'Pull down to refresh'
-                : `No ${currentCategory.toUpperCase()} messages found`}
-            </Text>
-          </View>
-        }
-      />
+          }
+        />
+      </View>
 
       {/* Auto Delete Modal */}
       <Modal
