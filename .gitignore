@@ -78,6 +78,5 @@ agenthub/agents/youtube/db
 
 # Mobile development
 android-sdk/ -e 
-# Environment files
-*.env
-*.env.*
+# Environment files - NOT ignored for Emergent deployment
+# .env files are required for deployment configuration
