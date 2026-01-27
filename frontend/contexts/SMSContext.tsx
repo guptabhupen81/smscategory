@@ -155,32 +155,56 @@ export function SMSProvider({ children }: { children: ReactNode }) {
 
   // Process sender ID 
   // Pattern: XX-YYYYYY-Z (e.g., AD-SBICRD-S → SBICRD)
-  // Extract 6 characters from position 4 (after first hyphen)
-  // Handles patterns like: AD-SBICRD-S, AX-SBICRD-S, VK-SBICRD-T, AX-RBLCRD-S, AX-TATACL-S
+  // Rule: For pattern xx-xxxxxx-x, extract 6 characters starting from position 4 (after first hyphen)
+  // Examples: AD-SBICRD-S → SBICRD, AX-SBICRD-S → SBICRD, VK-SBICRD-T → SBICRD
+  //           AX-RBLCRD-S → RBLCRD, AX-TATACL-S → TATACL
   const processSenderID = (address: string): string => {
     if (!address) return 'Unknown';
     
-    // Pattern: XX-YYYYYY-Z where XX is 2 chars prefix, YYYYYY is sender (6 chars), Z is suffix
+    // Trim whitespace
+    const trimmed = address.trim();
+    
+    // Pattern: XX-YYYYYY-Z where XX is 2 chars, YYYYYY is sender (6 chars), Z is single char suffix
+    // Extract 6 characters from position 3 (0-indexed), which is position 4 (1-indexed)
     const fullPattern = /^[A-Z]{2}-([A-Z0-9]{6})-[A-Z]$/i;
-    const match = address.match(fullPattern);
+    const match = trimmed.match(fullPattern);
     if (match) {
-      return match[1]; // Return the 6-character sender ID (e.g., SBICRD)
+      return match[1].toUpperCase(); // Return the 6-character sender ID (e.g., SBICRD)
     }
     
-    // Also handle pattern without suffix: XX-YYYYYY
+    // Alternative: If format is xx-xxxxxx-x, use substring extraction
+    // Pattern matches: 2 chars + hyphen + 6 chars + hyphen + 1 char = 11 total chars
+    if (trimmed.length === 11 && trimmed[2] === '-' && trimmed[9] === '-') {
+      return trimmed.substring(3, 9).toUpperCase();
+    }
+    
+    // Also handle pattern without suffix: XX-YYYYYY (8 chars total)
     const shortPattern = /^[A-Z]{2}-([A-Z0-9]{4,})$/i;
-    const shortMatch = address.match(shortPattern);
+    const shortMatch = trimmed.match(shortPattern);
     if (shortMatch) {
-      return shortMatch[1]; // Return sender part after prefix
+      return shortMatch[1].toUpperCase(); // Return sender part after prefix
+    }
+    
+    // Handle pattern with just prefix: XX-YYYYYY (any length after hyphen)
+    if (trimmed.length >= 4 && trimmed[2] === '-') {
+      const parts = trimmed.split('-');
+      if (parts.length >= 2 && parts[0].length === 2) {
+        // Return the middle part (sender ID)
+        if (parts.length === 3 && parts[1].length === 6) {
+          return parts[1].toUpperCase();
+        } else if (parts.length === 2) {
+          return parts[1].toUpperCase();
+        }
+      }
     }
     
     // If it's a phone number (9+ digits), return as-is
-    const digitsOnly = address.replace(/\D/g, '');
+    const digitsOnly = trimmed.replace(/\D/g, '');
     if (digitsOnly.length >= 9) {
-      return address;
+      return trimmed;
     }
     
-    return address;
+    return trimmed;
   };
 
   // Get original sender name (for display in conversation detail)
