@@ -23,8 +23,9 @@ import MessageCard from '../components/MessageCard';
 import OnboardingScreen from '../components/OnboardingScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
+const TAB_WIDTH = 95; // Width of each category tab
 
 const DEFAULT_CATEGORIES = [
   { key: 'all', label: 'All', icon: 'forum' },
