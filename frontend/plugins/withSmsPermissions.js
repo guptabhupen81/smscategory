@@ -1,10 +1,16 @@
-const { withAndroidManifest, withMainApplication, withSettingsGradle, withAppBuildGradle, withProjectBuildGradle } = require('@expo/config-plugins');
-const { mergeContents } = require('@expo/config-plugins/build/utils/generateCode');
+const { 
+  withAndroidManifest, 
+  withSettingsGradle, 
+  withAppBuildGradle,
+  withMainApplication,
+  createRunOncePlugin
+} = require('@expo/config-plugins');
 
-// This plugin configures react-native-get-sms-android for Expo builds
-const withSmsReader = (config) => {
-  // Add Android permissions
-  config = withAndroidManifest(config, async (config) => {
+const pkg = require('react-native-get-sms-android/package.json');
+
+// Add SMS permissions to AndroidManifest
+const withSmsPermissions = (config) => {
+  return withAndroidManifest(config, async (config) => {
     const manifest = config.modResults.manifest;
     
     if (!manifest['uses-permission']) {
@@ -29,64 +35,104 @@ const withSmsReader = (config) => {
     
     return config;
   });
+};
 
-  // Add to settings.gradle
-  config = withSettingsGradle(config, (config) => {
-    const newCode = `
-include ':react-native-get-sms-android'
-project(':react-native-get-sms-android').projectDir = new File(rootProject.projectDir, '../node_modules/react-native-get-sms-android/android')
-`;
+// Add native module to settings.gradle
+const withSmsSettingsGradle = (config) => {
+  return withSettingsGradle(config, (config) => {
+    const contents = config.modResults.contents;
     
-    if (!config.modResults.contents.includes('react-native-get-sms-android')) {
-      config.modResults.contents = config.modResults.contents + newCode;
+    const smsInclude = `include ':react-native-get-sms-android'`;
+    const smsProjectDir = `project(':react-native-get-sms-android').projectDir = new File(rootProject.projectDir, '../node_modules/react-native-get-sms-android/android')`;
+    
+    if (!contents.includes('react-native-get-sms-android')) {
+      config.modResults.contents = contents + `\n${smsInclude}\n${smsProjectDir}\n`;
     }
     
     return config;
   });
+};
 
-  // Add to app/build.gradle dependencies
-  config = withAppBuildGradle(config, (config) => {
-    const newDependency = `    implementation project(':react-native-get-sms-android')`;
+// Add dependency to app/build.gradle
+const withSmsBuildGradle = (config) => {
+  return withAppBuildGradle(config, (config) => {
+    const contents = config.modResults.contents;
     
-    if (!config.modResults.contents.includes('react-native-get-sms-android')) {
-      config.modResults.contents = config.modResults.contents.replace(
-        /dependencies\s*\{/,
-        `dependencies {\n${newDependency}`
+    const dependency = `implementation project(':react-native-get-sms-android')`;
+    
+    if (!contents.includes('react-native-get-sms-android')) {
+      // Find dependencies block and add our dependency
+      const dependenciesRegex = /dependencies\s*\{/;
+      config.modResults.contents = contents.replace(
+        dependenciesRegex,
+        `dependencies {\n    ${dependency}`
       );
     }
     
     return config;
   });
+};
 
-  // Add package import to MainApplication
-  config = withMainApplication(config, (config) => {
-    const mainApplication = config.modResults.contents;
+// Register SMS package in MainApplication
+const withSmsMainApplication = (config) => {
+  return withMainApplication(config, (config) => {
+    let contents = config.modResults.contents;
     
-    // Add import
-    const importStatement = 'import com.react.SmsPackage;';
-    if (!mainApplication.includes(importStatement)) {
-      config.modResults.contents = mainApplication.replace(
-        /import com\.facebook\.react\.ReactApplication;/,
-        `import com.facebook.react.ReactApplication;\n${importStatement}`
-      );
-    }
+    // Check if it's Kotlin or Java
+    const isKotlin = config.modResults.language === 'kt';
     
-    // Add package to getPackages
-    const packageAddition = 'packages.add(new SmsPackage());';
-    if (!config.modResults.contents.includes('SmsPackage()')) {
-      // For Kotlin MainApplication
-      if (config.modResults.contents.includes('override fun getPackages()')) {
-        config.modResults.contents = config.modResults.contents.replace(
-          /override fun getPackages\(\): List<ReactPackage>\s*\{/,
-          `override fun getPackages(): List<ReactPackage> {\n            // SMS Reader Package`
+    if (isKotlin) {
+      // Add import for Kotlin
+      const importLine = 'import com.react.SmsPackage';
+      if (!contents.includes(importLine)) {
+        contents = contents.replace(
+          /^(package .+)$/m,
+          `$1\n\n${importLine}`
+        );
+      }
+      
+      // Add package to list - handle new expo Kotlin syntax
+      if (!contents.includes('SmsPackage()')) {
+        // Try to find the packages list in various formats
+        if (contents.includes('PackageList(this).packages')) {
+          // New Expo format
+          contents = contents.replace(
+            /PackageList\(this\)\.packages/,
+            'PackageList(this).packages.apply { add(SmsPackage()) }'
+          );
+        }
+      }
+    } else {
+      // Add import for Java
+      const importLine = 'import com.react.SmsPackage;';
+      if (!contents.includes(importLine)) {
+        contents = contents.replace(
+          /^(package .+;)$/m,
+          `$1\n\n${importLine}`
+        );
+      }
+      
+      // Add package to getPackages method
+      if (!contents.includes('new SmsPackage()')) {
+        contents = contents.replace(
+          /List<ReactPackage> packages = new PackageList\(this\)\.getPackages\(\);/,
+          `List<ReactPackage> packages = new PackageList(this).getPackages();\n            packages.add(new SmsPackage());`
         );
       }
     }
     
+    config.modResults.contents = contents;
     return config;
   });
-  
+};
+
+// Main plugin that combines all modifications
+const withSmsReader = (config) => {
+  config = withSmsPermissions(config);
+  config = withSmsSettingsGradle(config);
+  config = withSmsBuildGradle(config);
+  config = withSmsMainApplication(config);
   return config;
 };
 
-module.exports = withSmsReader;
+module.exports = createRunOncePlugin(withSmsReader, pkg.name, pkg.version);
