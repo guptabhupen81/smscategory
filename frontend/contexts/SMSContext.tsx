@@ -76,7 +76,9 @@ const STORAGE_KEYS = {
 
 // Check if SMS module is available (only on Android with native module)
 const isSmsModuleAvailable = (): boolean => {
-  return Platform.OS === 'android' && SmsAndroid !== null && SmsAndroid !== undefined;
+  const available = Platform.OS === 'android' && SmsModule !== null && SmsModule !== undefined;
+  console.log('SMS Module available check:', available, 'Platform:', Platform.OS, 'Module:', SmsModule);
+  return available;
 };
 
 export function SMSProvider({ children }: { children: ReactNode }) {
