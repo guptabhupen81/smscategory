@@ -64,8 +64,10 @@ export default function MainScreen() {
   const [autoDeleteDays, setAutoDeleteDays] = useState('');
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [showReorderModal, setShowReorderModal] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   const tabScrollRef = useRef<ScrollView>(null);
+  const flatListRef = useRef<FlatList>(null);
 
   // Load category order on mount
   useEffect(() => {
