@@ -381,7 +381,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   const clearDeletedCount = () => setDeletedMessagesCount(0);
 
   // Read SMS messages from device using react-native-get-sms-android
-  // On first setup, read ALL messages (no limit)
+  // On first setup, read ALL messages
   const readSMSFromDevice = async (onProgress?: (current: number, total: number) => void): Promise<SMSMessage[]> => {
     console.log('readSMSFromDevice called, module available:', isSmsModuleAvailable());
     
@@ -395,10 +395,11 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     }
 
     return new Promise((resolve, reject) => {
-      // Read ALL messages - no maxCount limit for first time setup
+      // Read ALL messages - set maxCount to maximum integer value
+      // The library requires maxCount, so we set it to a very large number
       const filter = {
         box: 'inbox',
-        // No maxCount means read all messages
+        maxCount: 999999, // Read ALL messages (max safe value)
       };
 
       console.log('Calling SmsModule.list with filter (reading ALL messages):', filter);
@@ -437,8 +438,8 @@ export function SMSProvider({ children }: { children: ReactNode }) {
                   displayAddress,
                 });
 
-                // Update progress every 50 messages for better performance
-                if (onProgress && i % 50 === 0) {
+                // Update progress every 100 messages for better performance
+                if (onProgress && i % 100 === 0) {
                   onProgress(i + 1, total);
                 }
               }
