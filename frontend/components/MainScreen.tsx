@@ -68,6 +68,49 @@ export default function MainScreen() {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
+  
+  // Swipe gesture state
+  const swipeX = useRef(new Animated.Value(0)).current;
+  const swipeStartX = useRef(0);
+  
+  // Pan responder for swipe gestures on the list
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (evt, gestureState) => {
+        // Only respond to horizontal swipes
+        const isHorizontalSwipe = Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10;
+        return isHorizontalSwipe;
+      },
+      onPanResponderGrant: () => {
+        swipeStartX.current = 0;
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        swipeX.setValue(gestureState.dx);
+      },
+      onPanResponderRelease: (evt, gestureState) => {
+        const swipeThreshold = SCREEN_WIDTH * 0.25; // 25% of screen width
+        
+        if (gestureState.dx > swipeThreshold) {
+          // Swiped right - go to previous category
+          if (currentCategoryIndex > 0) {
+            handleCategoryChange(currentCategoryIndex - 1);
+          }
+        } else if (gestureState.dx < -swipeThreshold) {
+          // Swiped left - go to next category
+          if (currentCategoryIndex < categories.length - 1) {
+            handleCategoryChange(currentCategoryIndex + 1);
+          }
+        }
+        
+        // Reset swipe animation
+        Animated.spring(swipeX, {
+          toValue: 0,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
 
   // Load category order on mount
   useEffect(() => {
