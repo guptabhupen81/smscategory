@@ -212,12 +212,47 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     return address || 'Unknown';
   };
 
-  // Categorize message based on keywords and patterns
+  // Helper function to check if sender is a special number format (XX-XXXXXX-X or XX-XXXXXX)
+  const isSpecialSender = (address: string): boolean => {
+    if (!address) return false;
+    const trimmed = address.trim();
+    
+    // Pattern: XX-XXXXXX-X (e.g., AD-SBICRD-S)
+    const fullPattern = /^[A-Z]{2}-[A-Z0-9]{6}-[A-Z]$/i;
+    if (fullPattern.test(trimmed)) return true;
+    
+    // Pattern: XX-XXXXXX (e.g., AD-SBICRD)
+    const shortPattern = /^[A-Z]{2}-[A-Z0-9]{4,}$/i;
+    if (shortPattern.test(trimmed)) return true;
+    
+    // Short codes (5-6 digit numbers)
+    const digitsOnly = trimmed.replace(/\D/g, '');
+    if (digitsOnly.length >= 5 && digitsOnly.length <= 8 && /^\d+$/.test(trimmed)) {
+      return true;
+    }
+    
+    return false;
+  };
+
+  // Helper function to check if sender is a personal number (9+ digits)
+  const isPersonalNumber = (address: string): boolean => {
+    if (!address) return false;
+    const digitsOnly = address.replace(/\D/g, '');
+    return digitsOnly.length >= 9;
+  };
+
+  // Helper function to check if message contains numbers (for transaction detection)
+  const hasNumbers = (text: string): boolean => {
+    return /\d/.test(text);
+  };
+
+  // Categorize message based on EXACT rules provided by user
+  // Order of priority: Personal → OTP → Transact → Promo → Others
   const categorizeMessage = (address: string, body: string): string => {
     const displayAddress = processSenderID(address);
     const lowerBody = (body || '').toLowerCase();
 
-    // Check learned patterns first
+    // Check learned patterns first (user corrections take highest priority)
     const learnedPattern = learnedPatterns.find(p => 
       p.sender === displayAddress || 
       p.keywords.some(kw => lowerBody.includes(kw.toLowerCase()))
@@ -226,48 +261,48 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       return learnedPattern.toCategory;
     }
 
-    // OTP keywords
-    const otpKeywords = ['otp', 'verification code', 'passcode', 'code is', 'verify', 'authentication', 'one time password', 'one-time', 'pin is', 'security code'];
-    if (otpKeywords.some(keyword => lowerBody.includes(keyword))) {
-      return 'otp';
+    // RULE 1: PERSONAL
+    // If sender is any number with length 9 or more digits, categorize as Personal
+    // IRRESPECTIVE of content
+    if (isPersonalNumber(address)) {
+      return 'personal';
     }
 
-    // Also check for OTP patterns (4-8 digit codes with context)
-    if (/\b\d{4,8}\b/.test(body) && (lowerBody.includes('code') || lowerBody.includes('otp') || lowerBody.includes('verify'))) {
-      return 'otp';
-    }
+    // For remaining categories, sender must be special number (XX-XXXXXX-X or short codes)
+    const specialSender = isSpecialSender(address);
 
-    // Transaction keywords
-    const transactKeywords = [
-      'debited', 'credited', 'payment', 'balance', 'spent', 'received', 
-      'paid', 'transaction', 'transfer', 'withdraw', 'deposit',
-      '₹', '$', 'rs.', 'rs ', 'inr', 'usd', 'account', 'bank', 'upi',
-      'a/c', 'acct', 'amt', 'avl bal', 'available balance'
-    ];
-    if (transactKeywords.some(keyword => lowerBody.includes(keyword))) {
-      return 'transact';
-    }
-
-    // Promo keywords
-    const promoKeywords = [
-      'offer', 'sale', 'discount', 'buy', 'shop', 'deal', 'free',
-      'coupon', 'limited time', 'hurry', 'exclusive', 'promotion',
-      '% off', 'cashback', 'reward', 'win', 'lucky', 'congratulations',
-      'claim', 'redeem', 'voucher', 'gift'
-    ];
-    if (promoKeywords.some(keyword => lowerBody.includes(keyword))) {
-      return 'promo';
-    }
-
-    // Personal: 9+ digit phone numbers (mobile numbers)
-    const digitsOnly = (address || '').replace(/\D/g, '');
-    if (digitsOnly.length >= 9 && digitsOnly.length <= 15) {
-      // Check if it's mostly digits (personal number)
-      if (/^\+?\d[\d\s-]{8,}$/.test(address || '')) {
-        return 'personal';
+    // RULE 2: OTP
+    // Keywords: "OTP", "One Time Password", "passcode", "password"
+    // Sender must be special number or XX-XXXXXX-X format
+    if (specialSender) {
+      const otpKeywords = ['otp', 'one time password', 'passcode', 'password'];
+      if (otpKeywords.some(keyword => lowerBody.includes(keyword))) {
+        return 'otp';
       }
     }
 
+    // RULE 3: TRANSACT
+    // Keywords: "paid", "received", "spent", "payment", "credited", "debited"
+    // Sender must be special number or XX-XXXXXX-X format
+    // Message must have numbers
+    if (specialSender && hasNumbers(body)) {
+      const transactKeywords = ['paid', 'received', 'spent', 'payment', 'credited', 'debited'];
+      if (transactKeywords.some(keyword => lowerBody.includes(keyword))) {
+        return 'transact';
+      }
+    }
+
+    // RULE 4: PROMO
+    // Keywords: "Offer", "Available", "avail", "recommended", "eligible", "sale", "get"
+    // Sender must be special number or XX-XXXXXX-X format
+    if (specialSender) {
+      const promoKeywords = ['offer', 'available', 'avail', 'recommended', 'eligible', 'sale', 'get'];
+      if (promoKeywords.some(keyword => lowerBody.includes(keyword))) {
+        return 'promo';
+      }
+    }
+
+    // RULE 5: OTHERS - Everything else
     return 'others';
   };
 
