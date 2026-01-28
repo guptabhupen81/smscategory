@@ -213,21 +213,23 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   };
 
   // Helper function to check if sender is a special number format (XX-XXXXXX-X or XX-XXXXXX)
+  // Special senders are: short codes OR pattern XX-XXXXXX-X
   const isSpecialSender = (address: string): boolean => {
     if (!address) return false;
     const trimmed = address.trim();
     
-    // Pattern: XX-XXXXXX-X (e.g., AD-SBICRD-S)
-    const fullPattern = /^[A-Z]{2}-[A-Z0-9]{6}-[A-Z]$/i;
+    // Pattern: XX-XXXXXX-X (e.g., AD-SBICRD-S, VK-HDFCBK-S)
+    const fullPattern = /^[A-Z]{2}-[A-Z0-9]+-[A-Z]$/i;
     if (fullPattern.test(trimmed)) return true;
     
     // Pattern: XX-XXXXXX (e.g., AD-SBICRD)
-    const shortPattern = /^[A-Z]{2}-[A-Z0-9]{4,}$/i;
+    const shortPattern = /^[A-Z]{2}-[A-Z0-9]+$/i;
     if (shortPattern.test(trimmed)) return true;
     
-    // Short codes (5-6 digit numbers)
+    // Short codes (alphanumeric sender IDs that are NOT phone numbers)
+    // If it's not a phone number (less than 9 digits), it's a special sender
     const digitsOnly = trimmed.replace(/\D/g, '');
-    if (digitsOnly.length >= 5 && digitsOnly.length <= 8 && /^\d+$/.test(trimmed)) {
+    if (digitsOnly.length < 9 && trimmed.length > 0) {
       return true;
     }
     
@@ -246,13 +248,14 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     return /\d/.test(text);
   };
 
-  // Categorize message based on EXACT rules provided by user
-  // Order of priority: Personal → OTP → Transact → Promo → Others
+  // CATEGORIZE MESSAGE - USING ONLY USER'S PRESCRIBED FILTERS
+  // Priority Order: Personal → OTP → Transact → Promo → Others
+  // NO OTHER FILTERS ARE APPLIED
   const categorizeMessage = (address: string, body: string): string => {
-    const displayAddress = processSenderID(address);
     const lowerBody = (body || '').toLowerCase();
 
     // Check learned patterns first (user corrections take highest priority)
+    const displayAddress = processSenderID(address);
     const learnedPattern = learnedPatterns.find(p => 
       p.sender === displayAddress || 
       p.keywords.some(kw => lowerBody.includes(kw.toLowerCase()))
@@ -261,48 +264,65 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       return learnedPattern.toCategory;
     }
 
+    // ============================================
     // RULE 1: PERSONAL
-    // If sender is any number with length 9 or more digits, categorize as Personal
-    // IRRESPECTIVE of content
+    // If sender is any number with length 9 or more digits
+    // IRRESPECTIVE of content - categorize as Personal
+    // ============================================
     if (isPersonalNumber(address)) {
       return 'personal';
     }
 
-    // For remaining categories, sender must be special number (XX-XXXXXX-X or short codes)
+    // For OTP, Transact, Promo: sender must be special number (XX-XXXXXX-X or short codes)
     const specialSender = isSpecialSender(address);
 
+    // ============================================
     // RULE 2: OTP
     // Keywords: "OTP", "One Time Password", "passcode", "password"
     // Sender must be special number or XX-XXXXXX-X format
+    // ============================================
     if (specialSender) {
       const otpKeywords = ['otp', 'one time password', 'passcode', 'password'];
-      if (otpKeywords.some(keyword => lowerBody.includes(keyword))) {
-        return 'otp';
+      for (const keyword of otpKeywords) {
+        if (lowerBody.includes(keyword)) {
+          return 'otp';
+        }
       }
     }
 
+    // ============================================
     // RULE 3: TRANSACT
     // Keywords: "paid", "received", "spent", "payment", "credited", "debited"
     // Sender must be special number or XX-XXXXXX-X format
-    // Message must have numbers
+    // Message MUST contain numbers
+    // ============================================
     if (specialSender && hasNumbers(body)) {
       const transactKeywords = ['paid', 'received', 'spent', 'payment', 'credited', 'debited'];
-      if (transactKeywords.some(keyword => lowerBody.includes(keyword))) {
-        return 'transact';
+      for (const keyword of transactKeywords) {
+        if (lowerBody.includes(keyword)) {
+          return 'transact';
+        }
       }
     }
 
+    // ============================================
     // RULE 4: PROMO
     // Keywords: "Offer", "Available", "avail", "recommended", "eligible", "sale", "get"
     // Sender must be special number or XX-XXXXXX-X format
+    // ============================================
     if (specialSender) {
       const promoKeywords = ['offer', 'available', 'avail', 'recommended', 'eligible', 'sale', 'get'];
-      if (promoKeywords.some(keyword => lowerBody.includes(keyword))) {
-        return 'promo';
+      for (const keyword of promoKeywords) {
+        if (lowerBody.includes(keyword)) {
+          return 'promo';
+        }
       }
     }
 
-    // RULE 5: OTHERS - Everything else
+    // ============================================
+    // RULE 5: OTHERS
+    // Everything that doesn't match above rules
+    // ============================================
     return 'others';
   };
 
