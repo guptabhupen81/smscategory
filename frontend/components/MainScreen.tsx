@@ -477,8 +477,11 @@ export default function MainScreen() {
         </View>
       )}
 
-      {/* Conversations List - Fixed scrolling with proper flex */}
-      <View style={styles.listContainer}>
+      {/* Conversations List - With swipe gestures for category navigation */}
+      <Animated.View 
+        style={[styles.listContainer, { transform: [{ translateX: swipeX }] }]}
+        {...panResponder.panHandlers}
+      >
         <FlatList
           ref={flatListRef}
           data={conversations}
@@ -534,7 +537,7 @@ export default function MainScreen() {
             </View>
           }
         />
-      </View>
+      </Animated.View>
 
       {/* Auto Delete Modal */}
       <Modal
