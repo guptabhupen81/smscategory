@@ -247,6 +247,7 @@ export default function MainScreen() {
           lastMessage: msg,
           lastDate: msg.date,
           category: msg.category,
+          unreadCount: 0,
         });
       }
     });
