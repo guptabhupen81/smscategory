@@ -34,8 +34,7 @@
     },
     "plugins": [
       "expo-router",
-      "./plugins/withSmsPermissions",
-      "react-native-reanimated/plugin"
+      "./plugins/withSmsPermissions"
     ],
     "experiments": {
       "typedRoutes": true
