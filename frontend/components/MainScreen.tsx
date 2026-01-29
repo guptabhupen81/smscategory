@@ -304,7 +304,7 @@ export default function MainScreen() {
       Alert.alert('Invalid Input', 'Please enter a valid number of days (0 to disable)');
       return;
     }
-    await setAutoDelete(autoDeleteCategory, days === 0 ? null : days);
+    await setAutoDelete(autoDeleteCategory, days === 0 ? 0 : days);
     setShowAutoDeleteModal(false);
     Alert.alert(
       'Auto-Delete Set',
