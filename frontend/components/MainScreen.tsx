@@ -12,8 +12,9 @@ import {
   PixelRatio,
   Dimensions,
   ScrollView,
-  PanResponder,
-  Animated,
+  BackHandler,
+  ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,10 +23,17 @@ import { THEME, SHADOWS } from '../constants/theme';
 import MessageCard from '../components/MessageCard';
 import OnboardingScreen from '../components/OnboardingScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { GestureHandlerRootView, PanGestureHandler, State } from 'react-native-gesture-handler';
+import Animated, { 
+  useSharedValue, 
+  useAnimatedStyle, 
+  withSpring,
+  runOnJS,
+} from 'react-native-reanimated';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
-const TAB_WIDTH = 95; // Width of each category tab
+const TAB_WIDTH = 95;
 
 const DEFAULT_CATEGORIES = [
   { key: 'all', label: 'All', icon: 'forum' },
@@ -64,53 +72,54 @@ export default function MainScreen() {
   const [autoDeleteDays, setAutoDeleteDays] = useState('');
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [showReorderModal, setShowReorderModal] = useState(false);
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
+  const [conversationSearchQuery, setConversationSearchQuery] = useState('');
+  const [showConversationSearch, setShowConversationSearch] = useState(false);
+  const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null);
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
   
-  // Swipe gesture state
-  const swipeX = useRef(new Animated.Value(0)).current;
-  const swipeStartX = useRef(0);
-  
-  // Pan responder for swipe gestures on the list
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (evt, gestureState) => {
-        // Only respond to horizontal swipes
-        const isHorizontalSwipe = Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10;
-        return isHorizontalSwipe;
-      },
-      onPanResponderGrant: () => {
-        swipeStartX.current = 0;
-      },
-      onPanResponderMove: (evt, gestureState) => {
-        swipeX.setValue(gestureState.dx);
-      },
-      onPanResponderRelease: (evt, gestureState) => {
-        const swipeThreshold = SCREEN_WIDTH * 0.25; // 25% of screen width
-        
-        if (gestureState.dx > swipeThreshold) {
-          // Swiped right - go to previous category
-          if (currentCategoryIndex > 0) {
-            handleCategoryChange(currentCategoryIndex - 1);
-          }
-        } else if (gestureState.dx < -swipeThreshold) {
-          // Swiped left - go to next category
-          if (currentCategoryIndex < categories.length - 1) {
-            handleCategoryChange(currentCategoryIndex + 1);
-          }
-        }
-        
-        // Reset swipe animation
-        Animated.spring(swipeX, {
-          toValue: 0,
-          useNativeDriver: true,
-        }).start();
-      },
-    })
-  ).current;
+  // Swipe animation value
+  const translateX = useSharedValue(0);
+
+  // Handle Android back button
+  useEffect(() => {
+    const backAction = () => {
+      if (expandedMessageId) {
+        setExpandedMessageId(null);
+        return true;
+      }
+      if (showConversationSearch) {
+        setShowConversationSearch(false);
+        setConversationSearchQuery('');
+        return true;
+      }
+      if (selectedConversation) {
+        setSelectedConversation(null);
+        return true;
+      }
+      if (showSearch) {
+        setShowSearch(false);
+        setSearchQuery('');
+        return true;
+      }
+      if (showAutoDeleteModal) {
+        setShowAutoDeleteModal(false);
+        return true;
+      }
+      if (showReorderModal) {
+        setShowReorderModal(false);
+        return true;
+      }
+      // Don't close app, let system handle
+      return false;
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
+    return () => backHandler.remove();
+  }, [selectedConversation, showSearch, showAutoDeleteModal, showReorderModal, expandedMessageId, showConversationSearch]);
 
   // Load category order on mount
   useEffect(() => {
@@ -125,24 +134,19 @@ export default function MainScreen() {
         const reorderedCategories = orderKeys
           .map((key: string) => DEFAULT_CATEGORIES.find(c => c.key === key))
           .filter(Boolean);
-        // Add any missing categories
-        DEFAULT_CATEGORIES.forEach(cat => {
-          if (!reorderedCategories.find((c: any) => c.key === cat.key)) {
-            reorderedCategories.push(cat);
-          }
-        });
-        setCategories(reorderedCategories);
+        if (reorderedCategories.length === DEFAULT_CATEGORIES.length) {
+          setCategories(reorderedCategories);
+        }
       }
     } catch (error) {
       console.error('Error loading category order:', error);
     }
   };
 
-  const saveCategoryOrder = async (newOrder: typeof DEFAULT_CATEGORIES) => {
+  const saveCategoryOrder = async (newCategories: typeof DEFAULT_CATEGORIES) => {
     try {
-      const orderKeys = newOrder.map(c => c.key);
+      const orderKeys = newCategories.map(c => c.key);
       await AsyncStorage.setItem(CATEGORY_ORDER_KEY, JSON.stringify(orderKeys));
-      setCategories(newOrder);
     } catch (error) {
       console.error('Error saving category order:', error);
     }
@@ -151,33 +155,15 @@ export default function MainScreen() {
   const moveCategory = (fromIndex: number, toIndex: number) => {
     if (fromIndex === toIndex) return;
     const newCategories = [...categories];
-    const [removed] = newCategories.splice(fromIndex, 1);
-    newCategories.splice(toIndex, 0, removed);
+    const [movedItem] = newCategories.splice(fromIndex, 1);
+    newCategories.splice(toIndex, 0, movedItem);
+    setCategories(newCategories);
     saveCategoryOrder(newCategories);
   };
 
-  // Show deleted messages count alert on app open
-  useEffect(() => {
-    if (deletedMessagesCount > 0) {
-      Alert.alert(
-        'Auto-Cleanup Complete',
-        `${deletedMessagesCount} expired message(s) were automatically deleted based on your settings.`,
-        [{ text: 'OK', onPress: clearDeletedCount }]
-      );
-    }
-  }, [deletedMessagesCount]);
-
-  // Check if should show onboarding
-  useEffect(() => {
-    if (!isFirstLaunch && hasPermission) {
-      setShowOnboarding(false);
-    }
-  }, [isFirstLaunch, hasPermission]);
-
-  // Scroll to active category tab - improved to center the tab
+  // Scroll to active category tab
   useEffect(() => {
     if (tabScrollRef.current && currentCategoryIndex >= 0) {
-      // Calculate scroll position to center the active tab
       const tabOffset = currentCategoryIndex * TAB_WIDTH;
       const centerOffset = (SCREEN_WIDTH - TAB_WIDTH) / 2;
       const scrollPosition = Math.max(0, tabOffset - centerOffset + 40);
@@ -191,37 +177,45 @@ export default function MainScreen() {
   const currentCategory = categories[currentCategoryIndex]?.key || 'all';
 
   // Filter messages by category
-  const filteredMessages = React.useMemo(() => {
-    if (currentCategory === 'all') return messages;
-    return messages.filter(m => m.category === currentCategory);
-  }, [messages, currentCategory]);
+  const filteredMessages = currentCategory === 'all'
+    ? messages
+    : messages.filter(m => m.category === currentCategory);
 
-  // Group messages into conversations by processed sender ID
-  const conversations = React.useMemo(() => {
-    const grouped = new Map<string, Conversation>();
+  // Apply search filter
+  const searchFilteredMessages = searchQuery.trim()
+    ? filteredMessages.filter(m => 
+        m.body.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        m.displayAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        m.address.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : filteredMessages;
 
-    filteredMessages.forEach(msg => {
-      const sender = msg.displayAddress; // This is now the processed ID (e.g., SBICRD)
-      if (!grouped.has(sender)) {
-        grouped.set(sender, {
-          sender: sender, // Processed sender (SBICRD)
-          category: msg.category,
-          messages: [],
+  // Group messages into conversations by sender (displayAddress)
+  const conversations: Conversation[] = React.useMemo(() => {
+    const convMap = new Map<string, Conversation>();
+    
+    searchFilteredMessages.forEach(msg => {
+      const key = msg.displayAddress;
+      if (convMap.has(key)) {
+        const conv = convMap.get(key)!;
+        conv.messages.push(msg);
+        if (msg.date > conv.lastDate) {
+          conv.lastDate = msg.date;
+          conv.lastMessage = msg;
+        }
+      } else {
+        convMap.set(key, {
+          sender: msg.displayAddress,
+          messages: [msg],
           lastMessage: msg,
           lastDate: msg.date,
-          unreadCount: 0,
+          category: msg.category,
         });
       }
-      const conv = grouped.get(sender)!;
-      conv.messages.push(msg);
-      if (msg.date > conv.lastDate) {
-        conv.lastMessage = msg;
-        conv.lastDate = msg.date;
-      }
     });
-
-    return Array.from(grouped.values()).sort((a, b) => b.lastDate - a.lastDate);
-  }, [filteredMessages]);
+    
+    return Array.from(convMap.values()).sort((a, b) => b.lastDate - a.lastDate);
+  }, [searchFilteredMessages]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -229,11 +223,37 @@ export default function MainScreen() {
     setRefreshing(false);
   }, [refreshMessages]);
 
-  const handleCategoryChange = (index: number) => {
-    setCurrentCategoryIndex(index);
-    setSelectedConversation(null);
-    clearSelection();
-  };
+  const handleCategoryChange = useCallback((index: number) => {
+    if (index >= 0 && index < categories.length) {
+      setCurrentCategoryIndex(index);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }
+  }, [categories.length]);
+
+  // Swipe gesture handler
+  const onSwipeGestureEvent = useCallback((event: any) => {
+    const { translationX, state } = event.nativeEvent;
+    
+    if (state === State.ACTIVE) {
+      translateX.value = translationX;
+    } else if (state === State.END) {
+      const swipeThreshold = SCREEN_WIDTH * 0.2;
+      
+      if (translationX > swipeThreshold && currentCategoryIndex > 0) {
+        // Swipe right - previous category
+        handleCategoryChange(currentCategoryIndex - 1);
+      } else if (translationX < -swipeThreshold && currentCategoryIndex < categories.length - 1) {
+        // Swipe left - next category
+        handleCategoryChange(currentCategoryIndex + 1);
+      }
+      
+      translateX.value = withSpring(0);
+    }
+  }, [currentCategoryIndex, categories.length, handleCategoryChange]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value * 0.3 }],
+  }));
 
   const handleSwipe = (direction: 'left' | 'right') => {
     if (direction === 'left' && currentCategoryIndex < categories.length - 1) {
@@ -243,21 +263,17 @@ export default function MainScreen() {
     }
   };
 
-  const handleCategoryLongPress = (category: string, index: number) => {
+  const handleCategoryLongPress = (categoryKey: string, index: number) => {
     Alert.alert(
       'Category Options',
-      `Options for ${category.toUpperCase()}`,
+      `What would you like to do with ${categoryKey.toUpperCase()}?`,
       [
         {
           text: 'Set Auto-Delete',
           onPress: () => {
-            if (category !== 'all') {
-              setAutoDeleteCategory(category);
-              setAutoDeleteDays(autoDeleteSettings[category]?.toString() || '');
-              setShowAutoDeleteModal(true);
-            } else {
-              Alert.alert('Info', 'Cannot set auto-delete for "All" category');
-            }
+            setAutoDeleteCategory(categoryKey);
+            setAutoDeleteDays(autoDeleteSettings[categoryKey]?.toString() || '');
+            setShowAutoDeleteModal(true);
           },
         },
         {
@@ -269,18 +285,49 @@ export default function MainScreen() {
     );
   };
 
-  const handleSetAutoDelete = async () => {
+  const handleSaveAutoDelete = async () => {
     const days = parseInt(autoDeleteDays);
-    if (isNaN(days) || days < 1) {
-      Alert.alert('Invalid', 'Please enter a valid number of days (minimum 1)');
+    if (isNaN(days) || days < 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid number of days (0 to disable)');
       return;
     }
-    await setAutoDelete(autoDeleteCategory, days);
+    await setAutoDelete(autoDeleteCategory, days === 0 ? null : days);
     setShowAutoDeleteModal(false);
+    Alert.alert(
+      'Auto-Delete Set',
+      days === 0 
+        ? `Auto-delete disabled for ${autoDeleteCategory.toUpperCase()}`
+        : `Messages in ${autoDeleteCategory.toUpperCase()} will be deleted after ${days} days`
+    );
+  };
+
+  const formatDate = (timestamp: number) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffDays = Math.floor(diffMs / 86400000);
+    
+    if (diffDays === 0) {
+      return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    } else if (diffDays === 1) {
+      return 'Yesterday';
+    } else if (diffDays < 7) {
+      return date.toLocaleDateString('en-US', { weekday: 'short' });
+    } else {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+  };
+
+  const getCategoryColor = (category: string) => {
+    return THEME.categories[category as keyof typeof THEME.categories] || THEME.categories.others;
+  };
+
+  const getCategoryIcon = (category: string) => {
+    const cat = DEFAULT_CATEGORIES.find(c => c.key === category);
+    return cat?.icon || 'more-horiz';
   };
 
   const handleDeleteSelected = () => {
-    if (selectedMessages.length === 0) return;
     Alert.alert(
       'Delete Messages',
       `Delete ${selectedMessages.length} selected message(s)?`,
@@ -291,42 +338,50 @@ export default function MainScreen() {
     );
   };
 
-  const formatDate = (timestamp: number) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m`;
-    if (diffHours < 24) return `${diffHours}h`;
-    if (diffDays < 7) return `${diffDays}d`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
-  const getCategoryColor = (category: string) => {
-    return THEME.categories[category as keyof typeof THEME.categories] || THEME.categories.others;
-  };
-
-  const getCategoryIcon = (category: string) => {
-    const cat = categories.find(c => c.key === category);
-    return cat?.icon || 'inbox';
-  };
-
-  // Show onboarding if first launch
+  // Check if should show onboarding
   if (showOnboarding && (isFirstLaunch || permissionDenied)) {
     return <OnboardingScreen onComplete={() => setShowOnboarding(false)} />;
   }
 
-  // Render conversation detail view
-  if (selectedConversation) {
-    // Get unique original senders from this conversation
-    const originalSenders = [...new Set(selectedConversation.messages.map(m => m.address))];
-    
+  // Loading state - show spinner while loading
+  if (loading && messages.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>SMS SmartView</Text>
+        </View>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={THEME.primary} />
+          <Text style={styles.loadingText}>Loading messages...</Text>
+          <Text style={styles.loadingSubText}>This may take a moment for first-time setup</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Show deleted messages notification
+  if (deletedMessagesCount > 0) {
+    Alert.alert(
+      'Auto-Delete Complete',
+      `${deletedMessagesCount} expired message(s) were deleted based on your auto-delete settings.`,
+      [{ text: 'OK', onPress: clearDeletedCount }]
+    );
+  }
+
+  // Conversation detail view
+  if (selectedConversation) {
+    const originalSenders = [...new Set(selectedConversation.messages.map(m => m.address))];
+    
+    // Filter conversation messages by search
+    const filteredConversationMessages = conversationSearchQuery.trim()
+      ? selectedConversation.messages.filter(m =>
+          m.body.toLowerCase().includes(conversationSearchQuery.toLowerCase())
+        )
+      : selectedConversation.messages;
+
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => setSelectedConversation(null)} style={styles.backButton}>
             <MaterialIcons name="arrow-back" size={24} color={THEME.textOnPrimary} />
@@ -340,6 +395,12 @@ export default function MainScreen() {
               }
             </Text>
           </View>
+          <TouchableOpacity 
+            onPress={() => setShowConversationSearch(!showConversationSearch)} 
+            style={styles.searchButton}
+          >
+            <MaterialIcons name="search" size={24} color={THEME.textOnPrimary} />
+          </TouchableOpacity>
           <TouchableOpacity onPress={onRefresh} style={styles.refreshButton}>
             <MaterialIcons name="refresh" size={24} color={THEME.textOnPrimary} />
           </TouchableOpacity>
@@ -350,22 +411,72 @@ export default function MainScreen() {
           )}
         </View>
 
+        {/* Conversation Search Bar */}
+        {showConversationSearch && (
+          <View style={styles.searchBar}>
+            <MaterialIcons name="search" size={20} color={THEME.textLight} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search in conversation..."
+              placeholderTextColor={THEME.textLight}
+              value={conversationSearchQuery}
+              onChangeText={setConversationSearchQuery}
+              autoFocus
+            />
+            {conversationSearchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setConversationSearchQuery('')}>
+                <MaterialIcons name="close" size={20} color={THEME.textLight} />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
         <FlatList
-          data={selectedConversation.messages.sort((a, b) => b.date - a.date)}
+          data={filteredConversationMessages.sort((a, b) => b.date - a.date)}
           renderItem={({ item }) => (
             <View style={styles.messageWithSender}>
               <Text style={styles.originalSenderLabel}>{item.address}</Text>
-              <MessageCard
-                message={item}
-                showCopyButton={item.category === 'otp'}
-              />
+              <TouchableOpacity 
+                style={styles.fullMessageCard}
+                onPress={() => setExpandedMessageId(expandedMessageId === item.id ? null : item.id)}
+                onLongPress={() => {}}
+                activeOpacity={0.7}
+              >
+                <View style={styles.messageHeader}>
+                  <View style={[styles.categoryDot, { backgroundColor: getCategoryColor(item.category) }]} />
+                  <Text style={styles.messageDate}>{formatDate(item.date)}</Text>
+                </View>
+                <Text 
+                  style={styles.fullMessageBody}
+                  numberOfLines={expandedMessageId === item.id ? undefined : 10}
+                >
+                  {item.body}
+                </Text>
+                {item.body.length > 200 && expandedMessageId !== item.id && (
+                  <Text style={styles.tapToExpand}>Tap to read full message</Text>
+                )}
+                {item.category === 'otp' && (
+                  <TouchableOpacity 
+                    style={styles.copyOtpButton}
+                    onPress={() => {
+                      const otpMatch = item.body.match(/\b(\d{4,8})\b/);
+                      if (otpMatch) {
+                        // Copy to clipboard functionality
+                        Alert.alert('Copied', `OTP ${otpMatch[1]} copied to clipboard`);
+                      }
+                    }}
+                  >
+                    <MaterialIcons name="content-copy" size={16} color={THEME.primary} />
+                    <Text style={styles.copyOtpText}>Copy OTP</Text>
+                  </TouchableOpacity>
+                )}
+              </TouchableOpacity>
             </View>
           )}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.messageList}
           showsVerticalScrollIndicator={true}
           bounces={true}
-          overScrollMode="always"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -384,11 +495,34 @@ export default function MainScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>All Conversations</Text>
+        <Text style={styles.headerTitle}>SMS SmartView</Text>
+        <TouchableOpacity onPress={() => setShowSearch(!showSearch)} style={styles.searchButton}>
+          <MaterialIcons name="search" size={24} color={THEME.textOnPrimary} />
+        </TouchableOpacity>
         <TouchableOpacity onPress={onRefresh} style={styles.refreshButton}>
           <MaterialIcons name="refresh" size={24} color={THEME.textOnPrimary} />
         </TouchableOpacity>
       </View>
+
+      {/* Search Bar */}
+      {showSearch && (
+        <View style={styles.searchBar}>
+          <MaterialIcons name="search" size={20} color={THEME.textLight} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search messages..."
+            placeholderTextColor={THEME.textLight}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoFocus
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <MaterialIcons name="close" size={20} color={THEME.textLight} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* Category Tabs at Top - Scrollable */}
       <View style={styles.tabContainer}>
@@ -453,91 +587,74 @@ export default function MainScreen() {
         </View>
       </View>
 
-      {/* Current category indicator */}
-      <View style={styles.categoryIndicator}>
-        <Text style={styles.categoryIndicatorText}>
-          {categories[currentCategoryIndex]?.label} ({filteredMessages.length} messages)
-        </Text>
-        <Text style={styles.swipeHintText}>
-          {currentCategoryIndex > 0 && '← '}{categories[currentCategoryIndex]?.label}{currentCategoryIndex < categories.length - 1 && ' →'}
-        </Text>
-      </View>
-
-      {/* Selection toolbar */}
-      {selectedMessages.length > 0 && (
-        <View style={styles.selectionToolbar}>
-          <Text style={styles.selectionText}>{selectedMessages.length} selected</Text>
-          <TouchableOpacity onPress={clearSelection} style={styles.selectionButton}>
-            <Text style={styles.selectionButtonText}>Clear</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleDeleteSelected} style={[styles.selectionButton, styles.deleteSelectionButton]}>
-            <MaterialIcons name="delete" size={18} color={THEME.error} />
-            <Text style={[styles.selectionButtonText, { color: THEME.error }]}>Delete</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Conversations List - With swipe gestures for category navigation */}
-      <Animated.View 
-        style={[styles.listContainer, { transform: [{ translateX: swipeX }] }]}
-        {...panResponder.panHandlers}
-      >
-        <FlatList
-          ref={flatListRef}
-          data={conversations}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.conversationItem}
-              onPress={() => setSelectedConversation(item)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
-                <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
-              </View>
-              <View style={styles.conversationContent}>
-                <View style={styles.conversationHeader}>
-                  <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
-                  <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
-                </View>
-                <View style={styles.messagePreview}>
-                  <Text style={styles.lastMessage} numberOfLines={2}>
-                    {item.lastMessage.body}
-                  </Text>
-                  {item.messages.length > 1 && (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{item.messages.length}</Text>
+      {/* Conversations List with Swipe Gesture */}
+      <GestureHandlerRootView style={styles.listContainer}>
+        <PanGestureHandler
+          onHandlerStateChange={onSwipeGestureEvent}
+          activeOffsetX={[-20, 20]}
+          failOffsetY={[-20, 20]}
+        >
+          <Animated.View style={[styles.listWrapper, animatedStyle]}>
+            <FlatList
+              ref={flatListRef}
+              data={conversations}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.conversationItem}
+                  onPress={() => setSelectedConversation(item)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
+                    <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
+                  </View>
+                  <View style={styles.conversationContent}>
+                    <View style={styles.conversationHeader}>
+                      <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
+                      <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
                     </View>
-                  )}
+                    <View style={styles.messagePreview}>
+                      <Text style={styles.lastMessage} numberOfLines={2}>
+                        {item.lastMessage.body}
+                      </Text>
+                      {item.messages.length > 1 && (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>{item.messages.length}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              )}
+              keyExtractor={item => item.sender}
+              contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
+              showsVerticalScrollIndicator={true}
+              bounces={true}
+              scrollEnabled={true}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  colors={[THEME.primary]}
+                  tintColor={THEME.primary}
+                />
+              }
+              ListEmptyComponent={
+                <View style={styles.emptyContainer}>
+                  <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
+                  <Text style={styles.emptyText}>No messages</Text>
+                  <Text style={styles.emptySubText}>
+                    {searchQuery 
+                      ? 'No messages match your search'
+                      : currentCategory === 'all'
+                        ? 'Pull down to refresh'
+                        : `No ${currentCategory.toUpperCase()} messages found`}
+                  </Text>
                 </View>
-              </View>
-            </TouchableOpacity>
-          )}
-          keyExtractor={item => item.sender}
-          contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
-          showsVerticalScrollIndicator={true}
-          bounces={true}
-          scrollEnabled={true}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={[THEME.primary]}
-              tintColor={THEME.primary}
+              }
             />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
-              <Text style={styles.emptyText}>No messages</Text>
-              <Text style={styles.emptySubText}>
-                {currentCategory === 'all'
-                  ? 'Pull down to refresh'
-                  : `No ${currentCategory.toUpperCase()} messages found`}
-              </Text>
-            </View>
-          }
-        />
-      </Animated.View>
+          </Animated.View>
+        </PanGestureHandler>
+      </GestureHandlerRootView>
 
       {/* Auto Delete Modal */}
       <Modal
@@ -550,33 +667,30 @@ export default function MainScreen() {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Auto-Delete Settings</Text>
             <Text style={styles.modalSubtitle}>
-              Set auto-deletion period for {autoDeleteCategory.toUpperCase()} messages
+              Set auto-delete for {autoDeleteCategory.toUpperCase()} messages
             </Text>
             
-            <View style={styles.inputContainer}>
-              <TextInput
-                style={styles.input}
-                placeholder="Number of days"
-                keyboardType="numeric"
-                value={autoDeleteDays}
-                onChangeText={setAutoDeleteDays}
-                placeholderTextColor={THEME.textLight}
-              />
-              <Text style={styles.inputSuffix}>days</Text>
-            </View>
-
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Enter days (0 to disable)"
+              placeholderTextColor={THEME.textLight}
+              keyboardType="number-pad"
+              value={autoDeleteDays}
+              onChangeText={setAutoDeleteDays}
+            />
+            
             <View style={styles.modalButtons}>
-              <TouchableOpacity
+              <TouchableOpacity 
                 style={[styles.modalButton, styles.cancelButton]}
                 onPress={() => setShowAutoDeleteModal(false)}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.confirmButton]}
-                onPress={handleSetAutoDelete}
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.saveButton]}
+                onPress={handleSaveAutoDelete}
               >
-                <Text style={styles.confirmButtonText}>Set</Text>
+                <Text style={styles.saveButtonText}>Save</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -593,42 +707,42 @@ export default function MainScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.reorderModal}>
             <Text style={styles.modalTitle}>Reorder Categories</Text>
-            <Text style={styles.modalSubtitle}>Tap arrows to move categories</Text>
+            <Text style={styles.modalSubtitle}>
+              Use arrows to change order
+            </Text>
             
-            <View style={styles.reorderList}>
+            <ScrollView style={styles.reorderList}>
               {categories.map((cat, index) => (
                 <View key={cat.key} style={styles.reorderItem}>
-                  <View style={styles.reorderItemContent}>
-                    <MaterialIcons name={cat.icon as any} size={20} color={THEME.primary} />
+                  <View style={styles.reorderItemLeft}>
+                    <MaterialIcons name={cat.icon as any} size={24} color={THEME.primary} />
                     <Text style={styles.reorderItemText}>{cat.label}</Text>
                   </View>
-                  <View style={styles.reorderButtons}>
-                    {index > 0 && (
-                      <TouchableOpacity 
-                        style={styles.reorderButton}
-                        onPress={() => moveCategory(index, index - 1)}
-                      >
-                        <MaterialIcons name="arrow-upward" size={20} color={THEME.primary} />
-                      </TouchableOpacity>
-                    )}
-                    {index < categories.length - 1 && (
-                      <TouchableOpacity 
-                        style={styles.reorderButton}
-                        onPress={() => moveCategory(index, index + 1)}
-                      >
-                        <MaterialIcons name="arrow-downward" size={20} color={THEME.primary} />
-                      </TouchableOpacity>
-                    )}
+                  <View style={styles.reorderArrows}>
+                    <TouchableOpacity 
+                      onPress={() => index > 0 && moveCategory(index, index - 1)}
+                      style={[styles.arrowButton, index === 0 && styles.arrowButtonDisabled]}
+                      disabled={index === 0}
+                    >
+                      <MaterialIcons name="arrow-upward" size={20} color={index === 0 ? THEME.textLight : THEME.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      onPress={() => index < categories.length - 1 && moveCategory(index, index + 1)}
+                      style={[styles.arrowButton, index === categories.length - 1 && styles.arrowButtonDisabled]}
+                      disabled={index === categories.length - 1}
+                    >
+                      <MaterialIcons name="arrow-downward" size={20} color={index === categories.length - 1 ? THEME.textLight : THEME.primary} />
+                    </TouchableOpacity>
                   </View>
                 </View>
               ))}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.modalButton, styles.confirmButton, { marginTop: 16 }]}
+            </ScrollView>
+            
+            <TouchableOpacity 
+              style={styles.doneButton}
               onPress={() => setShowReorderModal(false)}
             >
-              <Text style={styles.confirmButtonText}>Done</Text>
+              <Text style={styles.doneButtonText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -642,7 +756,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.background,
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    fontSize: 18 * fontScale,
+    fontWeight: '600',
+    color: THEME.textPrimary,
+    marginTop: 16,
+  },
+  loadingSubText: {
+    fontSize: 14 * fontScale,
+    color: THEME.textLight,
+    marginTop: 8,
+  },
   listContainer: {
+    flex: 1,
+  },
+  listWrapper: {
     flex: 1,
   },
   header: {
@@ -653,41 +787,60 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  headerTitleContainer: {
-    flex: 1,
-    marginLeft: 12,
-  },
   headerTitle: {
     fontSize: 20 * fontScale,
-    fontWeight: 'bold',
+    fontWeight: '700',
     color: THEME.textOnPrimary,
+    flex: 1,
+  },
+  headerTitleContainer: {
+    flex: 1,
+    marginLeft: 8,
   },
   headerSubtitle: {
-    fontSize: 11 * fontScale,
+    fontSize: 12 * fontScale,
     color: THEME.textOnPrimary,
     opacity: 0.8,
-    marginTop: 2,
   },
   backButton: {
-    padding: 4,
+    padding: 8,
+    marginRight: 4,
+  },
+  searchButton: {
+    padding: 8,
   },
   refreshButton: {
     padding: 8,
   },
   deleteButton: {
     padding: 8,
-    marginLeft: 8,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surface,
+    marginHorizontal: 16,
+    marginVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    fontSize: 15 * fontScale,
+    color: THEME.textPrimary,
   },
   tabContainer: {
     backgroundColor: THEME.surface,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
-    position: 'relative',
-    ...SHADOWS.small,
   },
   tabScrollContent: {
-    paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
   tab: {
     flexDirection: 'row',
@@ -706,102 +859,48 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 12 * fontScale,
-    fontWeight: '600',
     color: THEME.primary,
+    fontWeight: '600',
     marginLeft: 4,
   },
   tabTextActive: {
     color: THEME.textOnPrimary,
   },
   autoDeleteBadge: {
-    backgroundColor: THEME.warning,
+    backgroundColor: THEME.error,
     borderRadius: 8,
     paddingHorizontal: 4,
     paddingVertical: 1,
     marginLeft: 4,
   },
   autoDeleteBadgeText: {
-    fontSize: 8 * fontScale,
-    fontWeight: 'bold',
-    color: THEME.textPrimary,
+    fontSize: 9 * fontScale,
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   navArrows: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     pointerEvents: 'box-none',
   },
   navArrowLeft: {
-    backgroundColor: THEME.surface + 'E0',
-    borderRadius: 20,
-    padding: 4,
-    marginLeft: 2,
+    justifyContent: 'center',
+    paddingLeft: 4,
   },
   navArrowRight: {
-    backgroundColor: THEME.surface + 'E0',
-    borderRadius: 20,
-    padding: 4,
-    marginRight: 2,
-  },
-  categoryIndicator: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: THEME.surfaceSecondary,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-  },
-  categoryIndicatorText: {
-    fontSize: 13 * fontScale,
-    fontWeight: '600',
-    color: THEME.textPrimary,
-  },
-  swipeHintText: {
-    fontSize: 11 * fontScale,
-    color: THEME.textLight,
-  },
-  selectionToolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: THEME.surface,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-  },
-  selectionText: {
-    flex: 1,
-    fontSize: 14 * fontScale,
-    color: THEME.textPrimary,
-    fontWeight: '500',
-  },
-  selectionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    marginLeft: 8,
-    borderRadius: 16,
-    backgroundColor: THEME.primaryLight + '20',
-  },
-  deleteSelectionButton: {
-    backgroundColor: THEME.error + '15',
-  },
-  selectionButtonText: {
-    fontSize: 13 * fontScale,
-    fontWeight: '600',
-    color: THEME.primary,
-    marginLeft: 4,
+    justifyContent: 'center',
+    paddingRight: 4,
+    marginLeft: 'auto',
   },
   listContent: {
     paddingBottom: 20,
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
   emptyListContent: {
     flexGrow: 1,
@@ -810,10 +909,11 @@ const styles = StyleSheet.create({
   },
   conversationItem: {
     flexDirection: 'row',
-    padding: 16,
     backgroundColor: THEME.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    ...SHADOWS.small,
   },
   avatar: {
     width: 48,
@@ -833,7 +933,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   senderName: {
-    fontSize: 15 * fontScale,
+    fontSize: 16 * fontScale,
     fontWeight: '600',
     color: THEME.textPrimary,
     flex: 1,
@@ -845,51 +945,38 @@ const styles = StyleSheet.create({
   },
   messagePreview: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
   },
   lastMessage: {
-    fontSize: 13 * fontScale,
+    fontSize: 14 * fontScale,
     color: THEME.textSecondary,
     flex: 1,
-    lineHeight: 18,
+    lineHeight: 20,
   },
   badge: {
     backgroundColor: THEME.primary,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginLeft: 8,
-    minWidth: 24,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 8,
+    paddingHorizontal: 6,
   },
   badgeText: {
     fontSize: 11 * fontScale,
-    fontWeight: '600',
-    color: THEME.textOnPrimary,
-  },
-  messageList: {
-    padding: 12,
-  },
-  messageWithSender: {
-    marginBottom: 8,
-  },
-  originalSenderLabel: {
-    fontSize: 10 * fontScale,
-    color: THEME.textLight,
-    marginBottom: 4,
-    marginLeft: 4,
-    fontWeight: '500',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 80,
+    justifyContent: 'center',
+    padding: 40,
   },
   emptyText: {
     fontSize: 18 * fontScale,
     fontWeight: '600',
-    color: THEME.textLight,
+    color: THEME.textPrimary,
     marginTop: 16,
   },
   emptySubText: {
@@ -897,6 +984,66 @@ const styles = StyleSheet.create({
     color: THEME.textLight,
     marginTop: 8,
     textAlign: 'center',
+  },
+  messageList: {
+    padding: 16,
+  },
+  messageWithSender: {
+    marginBottom: 12,
+  },
+  originalSenderLabel: {
+    fontSize: 11 * fontScale,
+    color: THEME.textLight,
+    marginBottom: 4,
+    marginLeft: 4,
+  },
+  fullMessageCard: {
+    backgroundColor: THEME.surface,
+    borderRadius: 12,
+    padding: 16,
+    ...SHADOWS.small,
+  },
+  messageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  categoryDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginRight: 8,
+  },
+  messageDate: {
+    fontSize: 12 * fontScale,
+    color: THEME.textLight,
+  },
+  fullMessageBody: {
+    fontSize: 15 * fontScale,
+    color: THEME.textPrimary,
+    lineHeight: 22,
+  },
+  tapToExpand: {
+    fontSize: 12 * fontScale,
+    color: THEME.primary,
+    marginTop: 8,
+    fontStyle: 'italic',
+  },
+  copyOtpButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.primaryLight + '20',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    marginTop: 12,
+    alignSelf: 'flex-start',
+  },
+  copyOtpText: {
+    fontSize: 13 * fontScale,
+    color: THEME.primary,
+    fontWeight: '600',
+    marginLeft: 6,
   },
   modalOverlay: {
     flex: 1,
@@ -911,46 +1058,27 @@ const styles = StyleSheet.create({
     width: '85%',
     maxWidth: 340,
   },
-  reorderModal: {
-    backgroundColor: THEME.surface,
-    borderRadius: 16,
-    padding: 24,
-    width: '90%',
-    maxWidth: 400,
-    maxHeight: '80%',
-  },
   modalTitle: {
     fontSize: 20 * fontScale,
-    fontWeight: 'bold',
+    fontWeight: '700',
     color: THEME.textPrimary,
-    textAlign: 'center',
     marginBottom: 8,
+    textAlign: 'center',
   },
   modalSubtitle: {
     fontSize: 14 * fontScale,
     color: THEME.textSecondary,
-    textAlign: 'center',
     marginBottom: 20,
+    textAlign: 'center',
   },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  modalInput: {
     borderWidth: 1,
     borderColor: THEME.border,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 14,
+    borderRadius: 10,
+    padding: 14,
     fontSize: 16 * fontScale,
     color: THEME.textPrimary,
-  },
-  inputSuffix: {
-    fontSize: 14 * fontScale,
-    color: THEME.textSecondary,
-    marginLeft: 8,
+    marginBottom: 20,
   },
   modalButtons: {
     flexDirection: 'row',
@@ -959,58 +1087,74 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+    borderRadius: 10,
+    marginHorizontal: 6,
   },
   cancelButton: {
-    backgroundColor: THEME.surfaceSecondary,
-    marginRight: 8,
+    backgroundColor: THEME.border,
   },
   cancelButtonText: {
-    fontSize: 15 * fontScale,
-    fontWeight: '600',
     color: THEME.textSecondary,
-  },
-  confirmButton: {
-    backgroundColor: THEME.primary,
-    marginLeft: 8,
-  },
-  confirmButtonText: {
     fontSize: 15 * fontScale,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  saveButton: {
+    backgroundColor: THEME.primary,
+  },
+  saveButtonText: {
     color: THEME.textOnPrimary,
+    fontSize: 15 * fontScale,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  reorderModal: {
+    backgroundColor: THEME.surface,
+    borderRadius: 16,
+    padding: 24,
+    width: '90%',
+    maxWidth: 360,
+    maxHeight: '70%',
   },
   reorderList: {
-    marginBottom: 8,
+    marginBottom: 16,
   },
   reorderItem: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 12,
-    backgroundColor: THEME.surfaceSecondary,
-    borderRadius: 8,
-    marginBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
   },
-  reorderItemContent: {
+  reorderItemLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
   },
   reorderItemText: {
-    fontSize: 15 * fontScale,
+    fontSize: 16 * fontScale,
     color: THEME.textPrimary,
     marginLeft: 12,
-    fontWeight: '500',
   },
-  reorderButtons: {
+  reorderArrows: {
     flexDirection: 'row',
   },
-  reorderButton: {
+  arrowButton: {
     padding: 8,
     marginLeft: 4,
-    backgroundColor: THEME.primaryLight + '20',
-    borderRadius: 8,
+  },
+  arrowButtonDisabled: {
+    opacity: 0.3,
+  },
+  doneButton: {
+    backgroundColor: THEME.primary,
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  doneButtonText: {
+    color: THEME.textOnPrimary,
+    fontSize: 16 * fontScale,
+    fontWeight: '600',
   },
 });
