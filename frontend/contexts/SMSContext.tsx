@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { PermissionsAndroid, Platform, Alert, Linking } from 'react-native';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { PermissionsAndroid, Platform, Alert, Linking, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import SMS module - this package exports NativeModules.Sms
