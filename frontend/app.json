@@ -2,7 +2,7 @@
   "expo": {
     "name": "SMS SmartView",
     "slug": "sms-smartview",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "smssmartview",
@@ -34,7 +34,8 @@
     },
     "plugins": [
       "expo-router",
-      "./plugins/withSmsPermissions"
+      "./plugins/withSmsPermissions",
+      "react-native-reanimated/plugin"
     ],
     "experiments": {
       "typedRoutes": true
