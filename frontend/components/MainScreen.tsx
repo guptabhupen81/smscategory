@@ -15,6 +15,8 @@ import {
   BackHandler,
   ActivityIndicator,
   Platform,
+  PanResponder,
+  Animated,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,13 +25,6 @@ import { THEME, SHADOWS } from '../constants/theme';
 import MessageCard from '../components/MessageCard';
 import OnboardingScreen from '../components/OnboardingScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { GestureHandlerRootView, PanGestureHandler, State } from 'react-native-gesture-handler';
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  withSpring,
-  runOnJS,
-} from 'react-native-reanimated';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
@@ -81,8 +76,51 @@ export default function MainScreen() {
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
   
-  // Swipe animation value
-  const translateX = useSharedValue(0);
+  // For swipe animation
+  const swipeAnim = useRef(new Animated.Value(0)).current;
+  const currentIndexRef = useRef(currentCategoryIndex);
+  
+  // Update ref when index changes
+  useEffect(() => {
+    currentIndexRef.current = currentCategoryIndex;
+  }, [currentCategoryIndex]);
+  
+  // PanResponder for horizontal swipe
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        // Respond only to horizontal swipes
+        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 2 && Math.abs(gestureState.dx) > 15;
+      },
+      onPanResponderGrant: () => {
+        // Stop any ongoing animation
+      },
+      onPanResponderMove: (_, gestureState) => {
+        swipeAnim.setValue(gestureState.dx);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        const swipeThreshold = SCREEN_WIDTH * 0.2;
+        const currentIdx = currentIndexRef.current;
+        
+        if (gestureState.dx > swipeThreshold && currentIdx > 0) {
+          // Swipe right - go to previous category
+          setCurrentCategoryIndex(currentIdx - 1);
+        } else if (gestureState.dx < -swipeThreshold && currentIdx < DEFAULT_CATEGORIES.length - 1) {
+          // Swipe left - go to next category
+          setCurrentCategoryIndex(currentIdx + 1);
+        }
+        
+        // Reset animation
+        Animated.spring(swipeAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 100,
+          friction: 10,
+        }).start();
+      },
+    })
+  ).current;
 
   // Handle Android back button
   useEffect(() => {
@@ -113,7 +151,6 @@ export default function MainScreen() {
         setShowReorderModal(false);
         return true;
       }
-      // Don't close app, let system handle
       return false;
     };
 
@@ -190,7 +227,7 @@ export default function MainScreen() {
       )
     : filteredMessages;
 
-  // Group messages into conversations by sender (displayAddress)
+  // Group messages into conversations
   const conversations: Conversation[] = React.useMemo(() => {
     const convMap = new Map<string, Conversation>();
     
@@ -229,31 +266,6 @@ export default function MainScreen() {
       flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
     }
   }, [categories.length]);
-
-  // Swipe gesture handler
-  const onSwipeGestureEvent = useCallback((event: any) => {
-    const { translationX, state } = event.nativeEvent;
-    
-    if (state === State.ACTIVE) {
-      translateX.value = translationX;
-    } else if (state === State.END) {
-      const swipeThreshold = SCREEN_WIDTH * 0.2;
-      
-      if (translationX > swipeThreshold && currentCategoryIndex > 0) {
-        // Swipe right - previous category
-        handleCategoryChange(currentCategoryIndex - 1);
-      } else if (translationX < -swipeThreshold && currentCategoryIndex < categories.length - 1) {
-        // Swipe left - next category
-        handleCategoryChange(currentCategoryIndex + 1);
-      }
-      
-      translateX.value = withSpring(0);
-    }
-  }, [currentCategoryIndex, categories.length, handleCategoryChange]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value * 0.3 }],
-  }));
 
   const handleSwipe = (direction: 'left' | 'right') => {
     if (direction === 'left' && currentCategoryIndex < categories.length - 1) {
@@ -343,7 +355,7 @@ export default function MainScreen() {
     return <OnboardingScreen onComplete={() => setShowOnboarding(false)} />;
   }
 
-  // Loading state - show spinner while loading
+  // Loading state
   if (loading && messages.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
@@ -372,7 +384,6 @@ export default function MainScreen() {
   if (selectedConversation) {
     const originalSenders = [...new Set(selectedConversation.messages.map(m => m.address))];
     
-    // Filter conversation messages by search
     const filteredConversationMessages = conversationSearchQuery.trim()
       ? selectedConversation.messages.filter(m =>
           m.body.toLowerCase().includes(conversationSearchQuery.toLowerCase())
@@ -381,16 +392,15 @@ export default function MainScreen() {
 
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => setSelectedConversation(null)} style={styles.backButton}>
             <MaterialIcons name="arrow-back" size={24} color={THEME.textOnPrimary} />
           </TouchableOpacity>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>{selectedConversation.sender}</Text>
-            <Text style={styles.headerSubtitle}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{selectedConversation.sender}</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
               {originalSenders.length > 1 
-                ? `${originalSenders.length} senders: ${originalSenders.slice(0, 2).join(', ')}${originalSenders.length > 2 ? '...' : ''}`
+                ? `${originalSenders.length} senders`
                 : originalSenders[0]
               }
             </Text>
@@ -404,14 +414,8 @@ export default function MainScreen() {
           <TouchableOpacity onPress={onRefresh} style={styles.refreshButton}>
             <MaterialIcons name="refresh" size={24} color={THEME.textOnPrimary} />
           </TouchableOpacity>
-          {selectedMessages.length > 0 && (
-            <TouchableOpacity onPress={handleDeleteSelected} style={styles.deleteButton}>
-              <MaterialIcons name="delete" size={24} color={THEME.textOnPrimary} />
-            </TouchableOpacity>
-          )}
         </View>
 
-        {/* Conversation Search Bar */}
         {showConversationSearch && (
           <View style={styles.searchBar}>
             <MaterialIcons name="search" size={20} color={THEME.textLight} />
@@ -439,21 +443,23 @@ export default function MainScreen() {
               <TouchableOpacity 
                 style={styles.fullMessageCard}
                 onPress={() => setExpandedMessageId(expandedMessageId === item.id ? null : item.id)}
-                onLongPress={() => {}}
                 activeOpacity={0.7}
               >
                 <View style={styles.messageHeader}>
                   <View style={[styles.categoryDot, { backgroundColor: getCategoryColor(item.category) }]} />
                   <Text style={styles.messageDate}>{formatDate(item.date)}</Text>
                 </View>
-                <Text 
-                  style={styles.fullMessageBody}
-                  numberOfLines={expandedMessageId === item.id ? undefined : 10}
+                {/* Full message - no line limit when expanded */}
+                <ScrollView 
+                  style={expandedMessageId === item.id ? styles.expandedMessageScroll : undefined}
+                  nestedScrollEnabled={true}
                 >
-                  {item.body}
-                </Text>
+                  <Text style={styles.fullMessageBody}>
+                    {item.body}
+                  </Text>
+                </ScrollView>
                 {item.body.length > 200 && expandedMessageId !== item.id && (
-                  <Text style={styles.tapToExpand}>Tap to read full message</Text>
+                  <Text style={styles.tapToExpand}>Tap to expand</Text>
                 )}
                 {item.category === 'otp' && (
                   <TouchableOpacity 
@@ -461,7 +467,6 @@ export default function MainScreen() {
                     onPress={() => {
                       const otpMatch = item.body.match(/\b(\d{4,8})\b/);
                       if (otpMatch) {
-                        // Copy to clipboard functionality
                         Alert.alert('Copied', `OTP ${otpMatch[1]} copied to clipboard`);
                       }
                     }}
@@ -476,7 +481,6 @@ export default function MainScreen() {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.messageList}
           showsVerticalScrollIndicator={true}
-          bounces={true}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -493,7 +497,6 @@ export default function MainScreen() {
   // Main view
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>SMS SmartView</Text>
         <TouchableOpacity onPress={() => setShowSearch(!showSearch)} style={styles.searchButton}>
@@ -504,7 +507,6 @@ export default function MainScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Search Bar */}
       {showSearch && (
         <View style={styles.searchBar}>
           <MaterialIcons name="search" size={20} color={THEME.textLight} />
@@ -524,7 +526,7 @@ export default function MainScreen() {
         </View>
       )}
 
-      {/* Category Tabs at Top - Scrollable */}
+      {/* Category Tabs */}
       <View style={styles.tabContainer}>
         <ScrollView
           ref={tabScrollRef}
@@ -566,7 +568,7 @@ export default function MainScreen() {
           ))}
         </ScrollView>
         
-        {/* Navigation arrows */}
+        {/* Nav arrows */}
         <View style={styles.navArrows}>
           {currentCategoryIndex > 0 && (
             <TouchableOpacity 
@@ -587,74 +589,68 @@ export default function MainScreen() {
         </View>
       </View>
 
-      {/* Conversations List with Swipe Gesture */}
-      <GestureHandlerRootView style={styles.listContainer}>
-        <PanGestureHandler
-          onHandlerStateChange={onSwipeGestureEvent}
-          activeOffsetX={[-20, 20]}
-          failOffsetY={[-20, 20]}
-        >
-          <Animated.View style={[styles.listWrapper, animatedStyle]}>
-            <FlatList
-              ref={flatListRef}
-              data={conversations}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.conversationItem}
-                  onPress={() => setSelectedConversation(item)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
-                    <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
-                  </View>
-                  <View style={styles.conversationContent}>
-                    <View style={styles.conversationHeader}>
-                      <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
-                      <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
-                    </View>
-                    <View style={styles.messagePreview}>
-                      <Text style={styles.lastMessage} numberOfLines={2}>
-                        {item.lastMessage.body}
-                      </Text>
-                      {item.messages.length > 1 && (
-                        <View style={styles.badge}>
-                          <Text style={styles.badgeText}>{item.messages.length}</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              )}
-              keyExtractor={item => item.sender}
-              contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
-              showsVerticalScrollIndicator={true}
-              bounces={true}
-              scrollEnabled={true}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  colors={[THEME.primary]}
-                  tintColor={THEME.primary}
-                />
-              }
-              ListEmptyComponent={
-                <View style={styles.emptyContainer}>
-                  <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
-                  <Text style={styles.emptyText}>No messages</Text>
-                  <Text style={styles.emptySubText}>
-                    {searchQuery 
-                      ? 'No messages match your search'
-                      : currentCategory === 'all'
-                        ? 'Pull down to refresh'
-                        : `No ${currentCategory.toUpperCase()} messages found`}
-                  </Text>
+      {/* Conversations List with Swipe */}
+      <Animated.View 
+        style={[styles.listContainer, { transform: [{ translateX: swipeAnim }] }]}
+        {...panResponder.panHandlers}
+      >
+        <FlatList
+          ref={flatListRef}
+          data={conversations}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.conversationItem}
+              onPress={() => setSelectedConversation(item)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
+                <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
+              </View>
+              <View style={styles.conversationContent}>
+                <View style={styles.conversationHeader}>
+                  <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
+                  <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
                 </View>
-              }
+                <View style={styles.messagePreview}>
+                  <Text style={styles.lastMessage} numberOfLines={2}>
+                    {item.lastMessage.body}
+                  </Text>
+                  {item.messages.length > 1 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{item.messages.length}</Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+          keyExtractor={item => item.sender}
+          contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
+          showsVerticalScrollIndicator={true}
+          bounces={true}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[THEME.primary]}
+              tintColor={THEME.primary}
             />
-          </Animated.View>
-        </PanGestureHandler>
-      </GestureHandlerRootView>
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
+              <Text style={styles.emptyText}>No messages</Text>
+              <Text style={styles.emptySubText}>
+                {searchQuery 
+                  ? 'No messages match your search'
+                  : currentCategory === 'all'
+                    ? 'Pull down to refresh'
+                    : `No ${currentCategory.toUpperCase()} messages found`}
+              </Text>
+            </View>
+          }
+        />
+      </Animated.View>
 
       {/* Auto Delete Modal */}
       <Modal
@@ -707,9 +703,7 @@ export default function MainScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.reorderModal}>
             <Text style={styles.modalTitle}>Reorder Categories</Text>
-            <Text style={styles.modalSubtitle}>
-              Use arrows to change order
-            </Text>
+            <Text style={styles.modalSubtitle}>Use arrows to change order</Text>
             
             <ScrollView style={styles.reorderList}>
               {categories.map((cat, index) => (
@@ -776,13 +770,9 @@ const styles = StyleSheet.create({
   listContainer: {
     flex: 1,
   },
-  listWrapper: {
-    flex: 1,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: THEME.primary,
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -810,9 +800,6 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   refreshButton: {
-    padding: 8,
-  },
-  deleteButton: {
     padding: 8,
   },
   searchBar: {
@@ -1022,6 +1009,9 @@ const styles = StyleSheet.create({
     fontSize: 15 * fontScale,
     color: THEME.textPrimary,
     lineHeight: 22,
+  },
+  expandedMessageScroll: {
+    maxHeight: 300,
   },
   tapToExpand: {
     fontSize: 12 * fontScale,
