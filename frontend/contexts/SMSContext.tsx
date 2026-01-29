@@ -514,6 +514,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   // Refresh messages
   const refreshMessages = async () => {
     console.log('refreshMessages called');
+    lastRefreshTime.current = Date.now();
     try {
       setLoading(true);
       
