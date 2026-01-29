@@ -92,11 +92,39 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   const [autoDeleteSettings, setAutoDeleteSettingsState] = useState<AutoDeleteSettings>({});
   const [deletedMessagesCount, setDeletedMessagesCount] = useState(0);
   const [selectedMessages, setSelectedMessages] = useState<string[]>([]);
+  
+  const appState = useRef(AppState.currentState);
+  const lastRefreshTime = useRef<number>(Date.now());
 
   // Load settings on mount
   useEffect(() => {
     loadSettings();
   }, []);
+
+  // Auto-refresh when app comes to foreground
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      subscription.remove();
+    };
+  }, [hasPermission]);
+
+  const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+    // If app comes to foreground (active state) and has permission
+    if (
+      appState.current.match(/inactive|background/) && 
+      nextAppState === 'active' &&
+      hasPermission
+    ) {
+      const timeSinceLastRefresh = Date.now() - lastRefreshTime.current;
+      // Auto-refresh if more than 30 seconds since last refresh
+      if (timeSinceLastRefresh > 30000) {
+        console.log('App came to foreground, auto-refreshing messages...');
+        await refreshMessages();
+      }
+    }
+    appState.current = nextAppState;
+  };
 
   const loadSettings = async () => {
     try {
