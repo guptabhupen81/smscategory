@@ -482,7 +482,7 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
         data={filteredGroups}
         renderItem={({ item }) => {
           const isSpam = item.category === 'spam';
-          const hasMissed = item.calls.some(c => c.type === 'missed');
+          const hasMissed = item.calls.some((c: CallLogEntry) => c.type === 'missed');
 
           return (
             <TouchableOpacity
