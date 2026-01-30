@@ -2,7 +2,7 @@
   "expo": {
     "name": "SMS SmartView",
     "slug": "sms-smartview",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "smssmartview",
@@ -23,7 +23,9 @@
       },
       "permissions": [
         "android.permission.READ_SMS",
-        "android.permission.RECEIVE_SMS"
+        "android.permission.RECEIVE_SMS",
+        "android.permission.READ_CALL_LOG",
+        "android.permission.READ_CONTACTS"
       ],
       "package": "com.smssmartview.app"
     },
