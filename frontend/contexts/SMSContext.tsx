@@ -16,7 +16,7 @@ export interface SMSMessage {
   address: string;
   body: string;
   date: number;
-  category: 'otp' | 'transact' | 'promo' | 'personal' | 'others';
+  category: 'otp' | 'transact' | 'remind' | 'promo' | 'personal' | 'others';
   read: boolean;
   displayAddress: string;
   selected?: boolean;
