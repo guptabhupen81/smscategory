@@ -20,6 +20,7 @@ export const THEME = {
   categories: {
     otp: '#FF9500',
     transact: '#00B894',
+    remind: '#9B59B6',
     promo: '#E17055',
     personal: '#0077B6',
     others: '#636E72',
