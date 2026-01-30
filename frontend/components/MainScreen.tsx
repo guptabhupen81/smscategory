@@ -25,6 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSMS, SMSMessage, Conversation } from '../contexts/SMSContext';
 import { THEME, SHADOWS } from '../constants/theme';
 import OnboardingScreen from '../components/OnboardingScreen';
+import CallLogScreen from '../components/CallLogScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
