@@ -14,12 +14,13 @@ import {
   ScrollView,
   BackHandler,
   ActivityIndicator,
+  PanResponder,
+  Animated,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallLog, CallerGroup, CallLogEntry } from '../contexts/CallLogContext';
 import { THEME, SHADOWS } from '../constants/theme';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
@@ -67,6 +68,44 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
+  
+  // Swipe animation
+  const swipeAnim = useRef(new Animated.Value(0)).current;
+  const currentIndexRef = useRef(currentCategoryIndex);
+
+  useEffect(() => {
+    currentIndexRef.current = currentCategoryIndex;
+  }, [currentCategoryIndex]);
+
+  // PanResponder for swipe gestures
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 2 && Math.abs(gestureState.dx) > 15;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        swipeAnim.setValue(gestureState.dx);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        const swipeThreshold = SCREEN_WIDTH * 0.2;
+        const currentIdx = currentIndexRef.current;
+        
+        if (gestureState.dx > swipeThreshold && currentIdx > 0) {
+          setCurrentCategoryIndex(currentIdx - 1);
+        } else if (gestureState.dx < -swipeThreshold && currentIdx < CALL_CATEGORIES.length - 1) {
+          setCurrentCategoryIndex(currentIdx + 1);
+        }
+        
+        Animated.spring(swipeAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 100,
+          friction: 10,
+        }).start();
+      },
+    })
+  ).current;
 
   // Request permission on mount
   useEffect(() => {
@@ -123,6 +162,14 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
     if (index >= 0 && index < CALL_CATEGORIES.length) {
       setCurrentCategoryIndex(index);
       flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }
+  };
+
+  const handleSwipe = (direction: 'left' | 'right') => {
+    if (direction === 'left' && currentCategoryIndex < CALL_CATEGORIES.length - 1) {
+      handleCategoryChange(currentCategoryIndex + 1);
+    } else if (direction === 'right' && currentCategoryIndex > 0) {
+      handleCategoryChange(currentCategoryIndex - 1);
     }
   };
 
@@ -216,6 +263,30 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
     setSelectedCallIds([callId]);
   };
 
+  const handleCallerLongPress = (caller: CallerGroup) => {
+    const isSpam = caller.category === 'spam';
+    Alert.alert(
+      isSpam ? 'Remove from Spam?' : 'Mark as Spam?',
+      isSpam
+        ? `Remove ${caller.displayName || caller.phoneNumber} from spam list?`
+        : `Mark ${caller.displayName || caller.phoneNumber} as spam?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: isSpam ? 'Not Spam' : 'Mark Spam',
+          style: isSpam ? 'default' : 'destructive',
+          onPress: async () => {
+            if (isSpam) {
+              await unmarkSpam(caller.phoneNumber);
+            } else {
+              await markAsSpam(caller.phoneNumber);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleDeleteSelected = () => {
     if (selectedCallIds.length === 0) return;
     Alert.alert(
@@ -230,28 +301,6 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
             await deleteCallLogs(selectedCallIds);
             setSelectedCallIds([]);
             setIsSelectionMode(false);
-          },
-        },
-      ]
-    );
-  };
-
-  const handleMarkSpam = (phoneNumber: string, isCurrentlySpam: boolean) => {
-    Alert.alert(
-      isCurrentlySpam ? 'Remove from Spam' : 'Mark as Spam',
-      isCurrentlySpam
-        ? `Remove ${phoneNumber} from spam list?`
-        : `Mark ${phoneNumber} as spam?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: isCurrentlySpam ? 'Remove' : 'Mark',
-          onPress: async () => {
-            if (isCurrentlySpam) {
-              await unmarkSpam(phoneNumber);
-            } else {
-              await markAsSpam(phoneNumber);
-            }
           },
         },
       ]
@@ -342,7 +391,7 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
           ) : (
             <>
               <TouchableOpacity
-                onPress={() => handleMarkSpam(selectedCaller.phoneNumber, isSpam)}
+                onPress={() => handleCallerLongPress(selectedCaller)}
                 style={styles.headerButton}
               >
                 <MaterialIcons
@@ -416,7 +465,7 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
     );
   }
 
-  // Main call log view
+  // Main call log view with swipe
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
@@ -474,79 +523,99 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        
+        {/* Nav arrows */}
+        <View style={styles.navArrows}>
+          {currentCategoryIndex > 0 && (
+            <TouchableOpacity style={styles.navArrowLeft} onPress={() => handleSwipe('right')}>
+              <MaterialIcons name="chevron-left" size={24} color={THEME.primary} />
+            </TouchableOpacity>
+          )}
+          {currentCategoryIndex < CALL_CATEGORIES.length - 1 && (
+            <TouchableOpacity style={styles.navArrowRight} onPress={() => handleSwipe('left')}>
+              <MaterialIcons name="chevron-right" size={24} color={THEME.primary} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
-      {/* Caller Groups List */}
-      <FlatList
-        ref={flatListRef}
-        data={filteredGroups}
-        renderItem={({ item }) => {
-          const isSpam = item.category === 'spam';
-          const hasMissed = item.calls.some((c: CallLogEntry) => c.type === 'missed');
+      {/* Caller Groups List with Swipe Animation */}
+      <Animated.View
+        style={[styles.listContainer, { transform: [{ translateX: swipeAnim }] }]}
+        {...panResponder.panHandlers}
+      >
+        <FlatList
+          ref={flatListRef}
+          data={filteredGroups}
+          renderItem={({ item }) => {
+            const isSpam = item.category === 'spam';
 
-          return (
-            <TouchableOpacity
-              style={styles.callerItem}
-              onPress={() => setSelectedCaller(item)}
-              onLongPress={() => handleMarkSpam(item.phoneNumber, isSpam)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.callerAvatar, isSpam && styles.spamAvatar]}>
-                <MaterialIcons
-                  name={item.displayName ? 'person' : (isSpam ? 'block' : 'phone')}
-                  size={24}
-                  color={isSpam ? THEME.error : THEME.textOnPrimary}
-                />
-              </View>
-              <View style={styles.callerContent}>
-                <View style={styles.callerHeader}>
-                  <Text style={[styles.callerName, isSpam && styles.spamText]} numberOfLines={1}>
-                    {item.displayName || item.phoneNumber}
-                    {isSpam && ' (Spam)'}
-                  </Text>
-                  <Text style={styles.callerDate}>{formatDate(item.lastCall.timestamp)}</Text>
+            return (
+              <TouchableOpacity
+                style={styles.callerItem}
+                onPress={() => setSelectedCaller(item)}
+                onLongPress={() => handleCallerLongPress(item)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.callerAvatar, isSpam && styles.spamAvatar]}>
+                  <MaterialIcons
+                    name={item.displayName ? 'person' : (isSpam ? 'block' : 'phone')}
+                    size={24}
+                    color={isSpam ? THEME.error : THEME.textOnPrimary}
+                  />
                 </View>
-                <View style={styles.callerInfo}>
-                  <View style={styles.callTypeIndicator}>
-                    <MaterialIcons
-                      name={getCallTypeIcon(item.lastCall.type) as any}
-                      size={14}
-                      color={getCallTypeColor(item.lastCall)}
-                    />
-                    <Text style={[styles.callInfoText, { color: getCallTypeColor(item.lastCall) }]}>
-                      {item.lastCall.type === 'incoming' ? 'Incoming' :
-                       item.lastCall.type === 'outgoing' ? 'Outgoing' :
-                       item.lastCall.type === 'missed' ? 'Missed' :
-                       item.lastCall.type === 'rejected' ? 'Declined' : 'Blocked'}
-                      {item.lastCall.duration > 0 && ` • ${formatDuration(item.lastCall.duration)}`}
+                <View style={styles.callerContent}>
+                  <View style={styles.callerHeader}>
+                    <Text style={[styles.callerName, isSpam && styles.spamText]} numberOfLines={1}>
+                      {item.displayName || item.phoneNumber}
+                      {isSpam && ' (Spam)'}
                     </Text>
+                    <Text style={styles.callerDate}>{formatDate(item.lastCall.timestamp)}</Text>
                   </View>
-                  {item.totalCalls > 1 && (
-                    <View style={styles.callCountBadge}>
-                      <Text style={styles.callCountText}>{item.totalCalls}</Text>
+                  <View style={styles.callerInfo}>
+                    <View style={styles.callTypeIndicator}>
+                      <MaterialIcons
+                        name={getCallTypeIcon(item.lastCall.type) as any}
+                        size={14}
+                        color={getCallTypeColor(item.lastCall)}
+                      />
+                      <Text style={[styles.callInfoText, { color: getCallTypeColor(item.lastCall) }]}>
+                        {item.lastCall.type === 'incoming' ? 'Incoming' :
+                         item.lastCall.type === 'outgoing' ? 'Outgoing' :
+                         item.lastCall.type === 'missed' ? 'Missed' :
+                         item.lastCall.type === 'rejected' ? 'Declined' : 'Blocked'}
+                        {item.lastCall.duration > 0 && ` • ${formatDuration(item.lastCall.duration)}`}
+                      </Text>
                     </View>
-                  )}
+                    {item.totalCalls > 1 && (
+                      <View style={styles.callCountBadge}>
+                        <Text style={styles.callCountText}>{item.totalCalls}</Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
-              </View>
-            </TouchableOpacity>
-          );
-        }}
-        keyExtractor={item => item.phoneNumber}
-        contentContainerStyle={filteredGroups.length === 0 ? styles.emptyListContent : styles.listContent}
-        showsVerticalScrollIndicator={true}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
-        }
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <MaterialIcons name="phone-missed" size={64} color={THEME.textLight} />
-            <Text style={styles.emptyText}>No call logs</Text>
-            <Text style={styles.emptySubText}>
-              {currentCategory === 'spam' ? 'No spam calls detected' : 'Pull down to refresh'}
-            </Text>
-          </View>
-        }
-      />
+              </TouchableOpacity>
+            );
+          }}
+          keyExtractor={item => item.phoneNumber}
+          contentContainerStyle={filteredGroups.length === 0 ? styles.emptyListContent : styles.listContent}
+          showsVerticalScrollIndicator={true}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <MaterialIcons name="phone-missed" size={64} color={THEME.textLight} />
+              <Text style={styles.emptyText}>No call logs</Text>
+              <Text style={styles.emptySubText}>
+                {currentCategory === 'spam' 
+                  ? 'No spam calls detected' 
+                  : 'Call logs will appear here on Android device'}
+              </Text>
+            </View>
+          }
+        />
+      </Animated.View>
 
       {/* Auto Delete Modal */}
       <Modal
@@ -616,6 +685,10 @@ const styles = StyleSheet.create({
   tabCountActive: { color: THEME.textOnPrimary, opacity: 0.8 },
   autoDeleteBadge: { backgroundColor: THEME.error, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1, marginTop: 2 },
   autoDeleteBadgeText: { fontSize: 8 * fontScale, color: '#FFFFFF', fontWeight: '700' },
+  navArrows: { flexDirection: 'row', justifyContent: 'space-between', position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'box-none' },
+  navArrowLeft: { justifyContent: 'center', paddingLeft: 4 },
+  navArrowRight: { justifyContent: 'center', paddingRight: 4, marginLeft: 'auto' },
+  listContainer: { flex: 1 },
   listContent: { paddingBottom: 20, paddingHorizontal: 16, paddingTop: 8 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center', paddingBottom: 20 },
   callerItem: { flexDirection: 'row', backgroundColor: THEME.surface, borderRadius: 12, padding: 14, marginBottom: 10, ...SHADOWS.small },
