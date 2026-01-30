@@ -754,7 +754,7 @@ export default function MainScreen() {
           <View style={styles.menuContent}>
             <TouchableOpacity style={styles.menuItem} onPress={() => {
               setShowMenu(false);
-              Alert.alert('Coming Soon', 'Call Log Management will be available in the next update');
+              setShowCallLogs(true);
             }}>
               <MaterialIcons name="phone" size={24} color={THEME.textPrimary} />
               <Text style={styles.menuItemText}>Call Log Management</Text>
