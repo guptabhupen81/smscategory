@@ -277,7 +277,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
   };
 
   // CATEGORIZE MESSAGE - USING ONLY USER'S PRESCRIBED FILTERS
-  // Priority Order: Personal → OTP → Transact → Promo → Others
+  // Priority Order: Personal → OTP → Transact → Remind → Promo → Others
   // NO OTHER FILTERS ARE APPLIED
   const categorizeMessage = (address: string, body: string): string => {
     const lowerBody = (body || '').toLowerCase();
@@ -301,7 +301,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
       return 'personal';
     }
 
-    // For OTP, Transact, Promo: sender must be special number (XX-XXXXXX-X or short codes)
+    // For OTP, Transact, Remind, Promo: sender must be special number (XX-XXXXXX-X or short codes)
     const specialSender = isSpecialSender(address);
 
     // ============================================
@@ -321,20 +321,41 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     // ============================================
     // RULE 3: TRANSACT
     // Keywords: "paid", "received", "spent", "payment", "credited", "debited"
+    // EXCLUDE if contains: "will be debited", "due"
     // Sender must be special number or XX-XXXXXX-X format
     // Message MUST contain numbers
     // ============================================
     if (specialSender && hasNumbers(body)) {
-      const transactKeywords = ['paid', 'received', 'spent', 'payment', 'credited', 'debited'];
-      for (const keyword of transactKeywords) {
-        if (lowerBody.includes(keyword)) {
-          return 'transact';
+      // Exclusion check - skip if contains these phrases
+      const transactExclusions = ['will be debited', 'due'];
+      const hasExclusion = transactExclusions.some(excl => lowerBody.includes(excl));
+      
+      if (!hasExclusion) {
+        const transactKeywords = ['paid', 'received', 'spent', 'payment', 'credited', 'debited'];
+        for (const keyword of transactKeywords) {
+          if (lowerBody.includes(keyword)) {
+            return 'transact';
+          }
         }
       }
     }
 
     // ============================================
-    // RULE 4: PROMO
+    // RULE 4: REMIND (NEW - after Transact)
+    // Keywords: "due"
+    // Sender must be special number or XX-XXXXXX-X format
+    // ============================================
+    if (specialSender) {
+      const remindKeywords = ['due'];
+      for (const keyword of remindKeywords) {
+        if (lowerBody.includes(keyword)) {
+          return 'remind';
+        }
+      }
+    }
+
+    // ============================================
+    // RULE 5: PROMO
     // Keywords: "Offer", "Available", "avail", "recommended", "eligible", "sale", "get"
     // Sender must be special number or XX-XXXXXX-X format
     // ============================================
@@ -348,7 +369,7 @@ export function SMSProvider({ children }: { children: ReactNode }) {
     }
 
     // ============================================
-    // RULE 5: OTHERS
+    // RULE 6: OTHERS
     // Everything that doesn't match above rules
     // ============================================
     return 'others';
