@@ -103,6 +103,7 @@ export default function MainScreen() {
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showCallLogs, setShowCallLogs] = useState(false);
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
