@@ -442,6 +442,11 @@ export default function MainScreen() {
     return <OnboardingScreen onComplete={() => setShowOnboarding(false)} />;
   }
 
+  // Show Call Log Management screen
+  if (showCallLogs) {
+    return <CallLogScreen onBack={() => setShowCallLogs(false)} />;
+  }
+
   if (loading && messages.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
