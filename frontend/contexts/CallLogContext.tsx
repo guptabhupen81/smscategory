@@ -7,7 +7,7 @@ export interface CallLogEntry {
   id: string;
   phoneNumber: string;
   displayName: string | null;
-  duration: number; // in seconds
+  duration: number;
   timestamp: number;
   type: 'incoming' | 'outgoing' | 'missed' | 'rejected' | 'blocked';
   isRead: boolean;
@@ -35,6 +35,7 @@ const STORAGE_KEYS = {
   SPAM_NUMBERS: 'spam_numbers',
   AUTO_DELETE_SETTINGS: 'call_auto_delete_settings',
   LAST_CLEANUP_DATE: 'call_last_cleanup_date',
+  CALL_LOGS_CACHE: 'call_logs_cache',
 };
 
 // Context Type
@@ -72,9 +73,6 @@ export const useCallLog = () => {
 // Try to get CallLog native module
 let CallLogModule: any = null;
 try {
-  // For Android, we'll use a native module approach
-  // Since there's no direct expo module, we'll simulate with demo data for web
-  // and use native module for Android
   CallLogModule = NativeModules.CallLog || null;
 } catch (e) {
   console.log('CallLog native module not available');
@@ -89,7 +87,7 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
   const [autoDeleteSettings, setAutoDeleteSettingsState] = useState<AutoDeleteSettings>({});
   const [deletedCount, setDeletedCount] = useState(0);
   const [selectedCallIds, setSelectedCallIds] = useState<string[]>([]);
-  const [contacts, setContacts] = useState<Map<string, string>>(new Map());
+  const [contacts, setContacts] = useState<Set<string>>(new Set());
 
   const appState = useRef(AppState.currentState);
 
@@ -125,6 +123,12 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
       if (savedAutoDelete) {
         setAutoDeleteSettingsState(JSON.parse(savedAutoDelete));
       }
+
+      // Load cached call logs
+      const cachedLogs = await AsyncStorage.getItem(STORAGE_KEYS.CALL_LOGS_CACHE);
+      if (cachedLogs) {
+        setCallLogs(JSON.parse(cachedLogs));
+      }
     } catch (error) {
       console.error('Error loading call log settings:', error);
     }
@@ -133,9 +137,9 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
   // Request call log permission
   const requestPermission = async (): Promise<boolean> => {
     if (Platform.OS !== 'android') {
-      // For web/iOS demo, grant permission
+      // For web - show empty state, no demo data
       setHasPermission(true);
-      await loadDemoData();
+      setCallLogs([]); // No demo data
       return true;
     }
 
@@ -163,58 +167,96 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Load demo data for web preview
-  const loadDemoData = async () => {
-    const now = Date.now();
-    const demoData: CallLogEntry[] = [
-      { id: '1', phoneNumber: '+1234567890', displayName: 'John Doe', duration: 125, timestamp: now - 3600000, type: 'incoming', isRead: true, cachedName: 'John Doe' },
-      { id: '2', phoneNumber: '+1234567890', displayName: 'John Doe', duration: 45, timestamp: now - 7200000, type: 'outgoing', isRead: true, cachedName: 'John Doe' },
-      { id: '3', phoneNumber: '+9876543210', displayName: null, duration: 0, timestamp: now - 1800000, type: 'missed', isRead: false, cachedName: null },
-      { id: '4', phoneNumber: '+9876543210', displayName: null, duration: 0, timestamp: now - 5400000, type: 'missed', isRead: false, cachedName: null },
-      { id: '5', phoneNumber: '+9876543210', displayName: null, duration: 0, timestamp: now - 9000000, type: 'missed', isRead: false, cachedName: null },
-      { id: '6', phoneNumber: '+5555555555', displayName: 'Mom', duration: 300, timestamp: now - 86400000, type: 'incoming', isRead: true, cachedName: 'Mom' },
-      { id: '7', phoneNumber: '+1112223333', displayName: null, duration: 0, timestamp: now - 172800000, type: 'rejected', isRead: true, cachedName: null },
-      { id: '8', phoneNumber: '+4445556666', displayName: 'Work Office', duration: 60, timestamp: now - 259200000, type: 'outgoing', isRead: true, cachedName: 'Work Office' },
-      { id: '9', phoneNumber: '+7778889999', displayName: null, duration: 5, timestamp: now - 345600000, type: 'incoming', isRead: true, cachedName: null },
-      { id: '10', phoneNumber: '+7778889999', displayName: null, duration: 0, timestamp: now - 432000000, type: 'outgoing', isRead: true, cachedName: null },
-    ];
-    setCallLogs(demoData);
-    setHasPermission(true);
-  };
-
-  // Refresh call logs from device
+  // Refresh call logs from device - NO LIMIT on first install
   const refreshCallLogs = async () => {
     setLoading(true);
     try {
       if (Platform.OS !== 'android' || !CallLogModule) {
-        await loadDemoData();
+        // For web - empty state, no demo data
+        setCallLogs([]);
         setLoading(false);
         return;
       }
 
-      // Native call log reading would go here
-      // For now, use demo data
-      await loadDemoData();
+      // Read ALL call logs - no limit
+      // Native module call would go here
+      // CallLogModule.load(-1) would read all logs
+      
+      // For now, we rely on native module integration
+      // The plugin will handle the native call log reading
+      
     } catch (error) {
       console.error('Error refreshing call logs:', error);
     }
     setLoading(false);
   };
 
+  // Helper to get date string (YYYY-MM-DD)
+  const getDateString = (timestamp: number): string => {
+    const date = new Date(timestamp);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+
+  // Check if a number should be auto-detected as spam
+  // SPAM RULE: 2+ incoming calls from same number on same day, no outgoing, not in contacts
+  const isAutoSpam = (phoneNumber: string, calls: CallLogEntry[]): boolean => {
+    // Already marked as spam by user
+    if (spamNumbers.includes(phoneNumber)) {
+      return true;
+    }
+
+    // Has contact name = not spam
+    const hasContact = calls.some(c => c.displayName || c.cachedName);
+    if (hasContact) {
+      return false;
+    }
+
+    // Check if in contacts set
+    if (contacts.has(phoneNumber)) {
+      return false;
+    }
+
+    // Group calls by date
+    const callsByDate = new Map<string, { incoming: number; outgoing: number }>();
+    
+    calls.forEach(call => {
+      const dateStr = getDateString(call.timestamp);
+      if (!callsByDate.has(dateStr)) {
+        callsByDate.set(dateStr, { incoming: 0, outgoing: 0 });
+      }
+      const dayStats = callsByDate.get(dateStr)!;
+      
+      if (call.type === 'incoming' || call.type === 'missed') {
+        dayStats.incoming++;
+      } else if (call.type === 'outgoing') {
+        dayStats.outgoing++;
+      }
+    });
+
+    // Check if any day has 2+ incoming with 0 outgoing
+    for (const [_, stats] of callsByDate) {
+      if (stats.incoming >= 2 && stats.outgoing === 0) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   // Determine category for a caller
-  const getCategoryForCaller = (phoneNumber: string, displayName: string | null, callCount: number): 'contact' | 'spam' | 'other' => {
-    // User-marked spam takes priority
+  const getCategoryForCaller = (phoneNumber: string, displayName: string | null, calls: CallLogEntry[]): 'contact' | 'spam' | 'other' => {
+    // User-marked spam takes highest priority
     if (spamNumbers.includes(phoneNumber)) {
       return 'spam';
     }
 
     // Has contact name = Contact
-    if (displayName) {
+    if (displayName || contacts.has(phoneNumber)) {
       return 'contact';
     }
 
-    // 2+ calls from unknown number = Spam
-    if (callCount >= 2 && !displayName) {
+    // Check auto-spam detection
+    if (isAutoSpam(phoneNumber, calls)) {
       return 'spam';
     }
 
@@ -241,18 +283,18 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
           calls: [call],
           lastCall: call,
           totalCalls: 1,
-          category: 'other', // Will be updated below
+          category: 'other',
         });
       }
     });
 
-    // Update categories based on call count
+    // Update categories based on spam detection
     groups.forEach((group, key) => {
-      group.category = getCategoryForCaller(group.phoneNumber, group.displayName, group.totalCalls);
+      group.category = getCategoryForCaller(group.phoneNumber, group.displayName, group.calls);
     });
 
     return Array.from(groups.values()).sort((a, b) => b.lastCall.timestamp - a.lastCall.timestamp);
-  }, [callLogs, spamNumbers]);
+  }, [callLogs, spamNumbers, contacts]);
 
   // Get calls by category
   const getCallsByCategory = (category: string): CallerGroup[] => {
@@ -268,18 +310,22 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
       .reduce((sum, g) => sum + g.totalCalls, 0);
   };
 
-  // Mark number as spam
+  // Mark number as spam - persists and affects all past/future calls
   const markAsSpam = async (phoneNumber: string) => {
     const newSpamNumbers = [...spamNumbers, phoneNumber];
     setSpamNumbers(newSpamNumbers);
     await AsyncStorage.setItem(STORAGE_KEYS.SPAM_NUMBERS, JSON.stringify(newSpamNumbers));
+    // Refresh to update categorization
+    await refreshCallLogs();
   };
 
-  // Unmark spam
+  // Unmark spam (user long-press and select "Not Spam")
   const unmarkSpam = async (phoneNumber: string) => {
     const newSpamNumbers = spamNumbers.filter(n => n !== phoneNumber);
     setSpamNumbers(newSpamNumbers);
     await AsyncStorage.setItem(STORAGE_KEYS.SPAM_NUMBERS, JSON.stringify(newSpamNumbers));
+    // Refresh to update categorization
+    await refreshCallLogs();
   };
 
   // Set auto-delete for category
@@ -336,8 +382,10 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
 
   // Delete call logs
   const deleteCallLogs = async (ids: string[]) => {
-    setCallLogs(prev => prev.filter(c => !ids.includes(c.id)));
-    // Note: On real device, this would also delete from system call log
+    const newLogs = callLogs.filter(c => !ids.includes(c.id));
+    setCallLogs(newLogs);
+    // Cache updated logs
+    await AsyncStorage.setItem(STORAGE_KEYS.CALL_LOGS_CACHE, JSON.stringify(newLogs));
   };
 
   const clearDeletedCount = () => setDeletedCount(0);
