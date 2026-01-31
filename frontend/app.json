@@ -36,8 +36,7 @@
     },
     "plugins": [
       "expo-router",
-      "./plugins/withSmsPermissions",
-      "./modules/expo-call-log"
+      "./plugins/withSmsPermissions"
     ],
     "experiments": {
       "typedRoutes": true
