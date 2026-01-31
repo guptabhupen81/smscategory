@@ -203,11 +203,19 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
 
   // Refresh call logs from device - NO LIMIT on first install
   const refreshCallLogs = async () => {
+    addLog('refreshCallLogs started');
     setLoading(true);
     try {
-      if (Platform.OS !== 'android' || !CallLog) {
-        // For web or when module not available - show empty state
-        console.log('CallLog module not available or not on Android');
+      if (Platform.OS !== 'android') {
+        addLog('Not on Android, showing empty state');
+        setCallLogs([]);
+        setLoading(false);
+        return;
+      }
+
+      // Check if our custom module is available
+      if (!ExpoCallLog) {
+        addLog('ExpoCallLog module not available');
         setCallLogs([]);
         setLoading(false);
         return;
@@ -215,11 +223,14 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
 
       // Load contacts first to check if a number is a contact
       try {
+        addLog('Requesting contacts permission');
         const { status } = await Contacts.requestPermissionsAsync();
+        addLog('Contacts permission status', { status });
         if (status === 'granted') {
           const { data } = await Contacts.getContactsAsync({
             fields: [Contacts.Fields.PhoneNumbers],
           });
+          addLog('Contacts loaded', { count: data.length });
           const contactNumbers = new Set<string>();
           data.forEach(contact => {
             contact.phoneNumbers?.forEach(phone => {
@@ -235,58 +246,76 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
             });
           });
           setContacts(contactNumbers);
+          addLog('Contact numbers processed', { count: contactNumbers.size });
         }
       } catch (e) {
-        console.log('Could not load contacts:', e);
+        addLog('Could not load contacts', { error: String(e) });
       }
 
-      // Read ALL call logs
-      console.log('Reading call logs from device...');
-      const callLogData = await CallLog.load(-1); // -1 means no limit
-      console.log('Loaded call logs:', callLogData?.length || 0);
+      // Read call logs using our custom module
+      addLog('Reading call logs using ExpoCallLog module');
+      let callLogData: any[] = [];
+      
+      try {
+        callLogData = await ExpoCallLog.getCallLogs(-1); // -1 means no limit
+        addLog('Call logs received', { count: callLogData?.length || 0 });
+      } catch (err) {
+        addLog('Error calling getCallLogs', { error: String(err) });
+      }
 
-      if (!callLogData || !Array.isArray(callLogData)) {
-        console.log('No call log data received');
-        setCallLogs([]);
+      if (!callLogData || !Array.isArray(callLogData) || callLogData.length === 0) {
+        addLog('No call log data received or empty array');
+        
+        // Try to load from cache
+        try {
+          const cachedLogs = await AsyncStorage.getItem(STORAGE_KEYS.CALL_LOGS_CACHE);
+          if (cachedLogs) {
+            const parsed = JSON.parse(cachedLogs);
+            addLog('Loaded from cache', { count: parsed.length });
+            setCallLogs(parsed);
+          }
+        } catch (e) {
+          addLog('Cache load failed', { error: String(e) });
+        }
+        
         setLoading(false);
         return;
       }
 
       // Convert call log data to our format
+      addLog('Processing call log data');
       const processedLogs: CallLogEntry[] = callLogData.map((call: any, index: number) => {
-        // Determine call type
+        // Determine call type from Android CallLog.Calls.TYPE values
+        // 1 = INCOMING, 2 = OUTGOING, 3 = MISSED, 4 = VOICEMAIL, 5 = REJECTED, 6 = BLOCKED
         let callType: CallLogEntry['type'] = 'incoming';
-        switch (call.type) {
-          case 'INCOMING':
+        const typeNum = typeof call.type === 'number' ? call.type : parseInt(call.type);
+        
+        switch (typeNum) {
+          case 1:
             callType = 'incoming';
             break;
-          case 'OUTGOING':
+          case 2:
             callType = 'outgoing';
             break;
-          case 'MISSED':
+          case 3:
             callType = 'missed';
             break;
-          case 'REJECTED':
+          case 5:
             callType = 'rejected';
             break;
-          case 'BLOCKED':
+          case 6:
             callType = 'blocked';
             break;
           default:
-            // Handle numeric types (1=incoming, 2=outgoing, 3=missed, 5=rejected, 6=blocked)
-            if (call.type === 1 || call.type === '1') callType = 'incoming';
-            else if (call.type === 2 || call.type === '2') callType = 'outgoing';
-            else if (call.type === 3 || call.type === '3') callType = 'missed';
-            else if (call.type === 5 || call.type === '5') callType = 'rejected';
-            else if (call.type === 6 || call.type === '6') callType = 'blocked';
+            callType = 'incoming';
         }
 
         return {
           id: String(call.id || index),
-          phoneNumber: call.phoneNumber || call.number || 'Unknown',
-          displayName: call.name || call.cachedName || null,
+          phoneNumber: call.number || 'Unknown',
+          displayName: call.name || null,
           duration: parseInt(call.duration) || 0,
-          timestamp: parseInt(call.timestamp) || parseInt(call.dateTime) || Date.now(),
+          timestamp: parseInt(call.date) || Date.now(),
           type: callType,
           isRead: true,
           cachedName: call.cachedName || null,
