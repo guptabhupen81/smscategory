@@ -14,9 +14,8 @@ import {
   ScrollView,
   BackHandler,
   ActivityIndicator,
-  PanResponder,
-  Animated,
 } from 'react-native';
+import PagerView from 'react-native-pager-view';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallLog, CallerGroup, CallLogEntry } from '../contexts/CallLogContext';
