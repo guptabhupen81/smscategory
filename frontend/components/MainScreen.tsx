@@ -822,8 +822,6 @@ const styles = StyleSheet.create({
   navArrows: { flexDirection: 'row', justifyContent: 'space-between', position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'box-none' },
   navArrowLeft: { justifyContent: 'center', paddingLeft: 4 },
   navArrowRight: { justifyContent: 'center', paddingRight: 4, marginLeft: 'auto' },
-  pagerView: { flex: 1 },
-  pageContainer: { flex: 1 },
   listContent: { paddingBottom: 20, paddingHorizontal: 16, paddingTop: 8 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center', paddingBottom: 20 },
   conversationItem: { flexDirection: 'row', backgroundColor: THEME.surface, borderRadius: 12, padding: 14, marginBottom: 10, ...SHADOWS.small },
