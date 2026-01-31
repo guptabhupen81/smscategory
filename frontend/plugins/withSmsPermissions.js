@@ -10,7 +10,6 @@ const fs = require('fs');
 const path = require('path');
 
 const SMS_PACKAGE_NAME = 'react-native-get-sms-android';
-const CALL_LOG_PACKAGE_NAME = 'react-native-call-log';
 
 // Add SMS and Call Log permissions to AndroidManifest
 const withSmsPermissions = (config) => {
@@ -48,16 +47,12 @@ const withSmsSettingsGradle = (config) => {
   return withSettingsGradle(config, (config) => {
     let contents = config.modResults.contents;
     
-    // Add SMS package
+    // Add SMS package only
     if (!contents.includes(SMS_PACKAGE_NAME)) {
       const includeStatement = `include ':${SMS_PACKAGE_NAME}'`;
       const projectDir = `project(':${SMS_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${SMS_PACKAGE_NAME}/android')`;
       contents = contents + `\n${includeStatement}\n${projectDir}\n`;
     }
-    
-    // Add Call Log package
-    if (!contents.includes(CALL_LOG_PACKAGE_NAME)) {
-      const includeStatement = `include ':${CALL_LOG_PACKAGE_NAME}'`;
       const projectDir = `project(':${CALL_LOG_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${CALL_LOG_PACKAGE_NAME}/android')`;
       contents = contents + `\n${includeStatement}\n${projectDir}\n`;
     }
