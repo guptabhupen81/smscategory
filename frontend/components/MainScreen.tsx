@@ -107,8 +107,9 @@ export default function MainScreen() {
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
   const pagerRef = useRef<PagerView>(null);
+  const lastBackPressRef = useRef<number>(0);
 
-  // Back button handler
+  // Back button handler - app should NOT close on main screen
   useEffect(() => {
     const backAction = () => {
       if (isSelectionMode) {
@@ -140,7 +141,16 @@ export default function MainScreen() {
         setShowMenu(false);
         return true;
       }
-      return false;
+      
+      // On main screen - double press to exit
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        // Allow exit on double press within 2 seconds
+        return false;
+      }
+      lastBackPressRef.current = now;
+      Alert.alert('', 'Press back again to exit');
+      return true; // Prevent app from closing
     };
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
