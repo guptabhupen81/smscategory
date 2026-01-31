@@ -259,16 +259,9 @@ export default function MainScreen() {
   const handleCategoryChange = useCallback((index: number) => {
     if (index >= 0 && index < categories.length) {
       setCurrentCategoryIndex(index);
-      // Navigate pager to the selected page
-      pagerRef.current?.setPage(index);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
     }
   }, [categories.length]);
-
-  // Handle page change from PagerView swipe
-  const onPageSelected = useCallback((event: any) => {
-    const newIndex = event.nativeEvent.position;
-    setCurrentCategoryIndex(newIndex);
-  }, []);
 
   const handleCategoryLongPress = (categoryKey: string) => {
     Alert.alert(
