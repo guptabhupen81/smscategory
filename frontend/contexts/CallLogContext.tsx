@@ -3,13 +3,46 @@ import { PermissionsAndroid, Platform, Alert, AppState, AppStateStatus, NativeMo
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Contacts from 'expo-contacts';
 
-// Call Log reading is not available in Expo Go or standard Expo builds
-// It requires a custom dev client with native module linking
-// For now, we show empty state and the UI is ready for when native support is added
-const CallLog: any = null;
+// Import our custom expo-call-log module
+let ExpoCallLog: any = null;
+try {
+  ExpoCallLog = require('expo-call-log');
+  console.log('[CallLog] Custom ExpoCallLog module loaded');
+} catch (error) {
+  console.log('[CallLog] ExpoCallLog module not available:', error);
+}
+
+// App Logger for debugging
+const APP_LOG: string[] = [];
+const MAX_LOG_ENTRIES = 500;
+
+export const addLog = (message: string, data?: any) => {
+  const timestamp = new Date().toISOString();
+  const logEntry = data 
+    ? `[${timestamp}] ${message}: ${JSON.stringify(data)}`
+    : `[${timestamp}] ${message}`;
+  
+  console.log(logEntry);
+  APP_LOG.push(logEntry);
+  
+  // Keep log size manageable
+  if (APP_LOG.length > MAX_LOG_ENTRIES) {
+    APP_LOG.shift();
+  }
+};
+
+export const getAppLogs = (): string => {
+  return APP_LOG.join('\n');
+};
+
+export const clearLogs = () => {
+  APP_LOG.length = 0;
+  addLog('Logs cleared');
+};
 
 // Check if running in Expo Go (limited native module support)
 const isExpoGo = !NativeModules.ExpoUpdates;
+addLog('Environment check', { isExpoGo, hasExpoCallLog: !!ExpoCallLog });
 
 // Call Log Entry interface
 export interface CallLogEntry {
