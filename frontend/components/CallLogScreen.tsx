@@ -812,4 +812,14 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: THEME.textSecondary, fontSize: 15 * fontScale, fontWeight: '600', textAlign: 'center' },
   saveButton: { backgroundColor: THEME.primary },
   saveButtonText: { color: THEME.textOnPrimary, fontSize: 15 * fontScale, fontWeight: '600', textAlign: 'center' },
+  // Debug styles
+  debugContainer: { flex: 1, backgroundColor: THEME.background },
+  debugHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surface, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: THEME.border },
+  debugCloseBtn: { padding: 8 },
+  debugTitle: { flex: 1, fontSize: 18 * fontScale, fontWeight: '600', color: THEME.textPrimary, marginLeft: 8 },
+  debugActions: { flexDirection: 'row' },
+  debugActionBtn: { padding: 8, marginLeft: 8 },
+  debugLogScroll: { flex: 1, padding: 12, backgroundColor: '#1a1a1a' },
+  debugLogText: { fontSize: 11 * fontScale, fontFamily: 'monospace', color: '#00ff00', lineHeight: 16 },
+  debugNote: { padding: 12, backgroundColor: THEME.surface, fontSize: 12 * fontScale, color: THEME.textSecondary, textAlign: 'center' },
 });
