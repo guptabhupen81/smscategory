@@ -318,25 +318,30 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
           timestamp: parseInt(call.date) || Date.now(),
           type: callType,
           isRead: true,
-          cachedName: call.cachedName || null,
+          cachedName: call.name || null,
         };
       });
+
+      addLog('Processed logs count', { count: processedLogs.length });
 
       // Sort by timestamp (newest first)
       processedLogs.sort((a, b) => b.timestamp - a.timestamp);
       
       setCallLogs(processedLogs);
+      addLog('Call logs state updated');
       
       // Cache the call logs
       await AsyncStorage.setItem(STORAGE_KEYS.CALL_LOGS_CACHE, JSON.stringify(processedLogs));
+      addLog('Call logs cached');
       
     } catch (error) {
-      console.error('Error refreshing call logs:', error);
+      addLog('Error refreshing call logs', { error: String(error) });
       // Load from cache if fresh fetch fails
       try {
         const cachedLogs = await AsyncStorage.getItem(STORAGE_KEYS.CALL_LOGS_CACHE);
         if (cachedLogs) {
           setCallLogs(JSON.parse(cachedLogs));
+          addLog('Loaded from cache after error');
         }
       } catch (e) {
         console.error('Error loading cached logs:', e);
