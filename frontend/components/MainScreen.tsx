@@ -109,6 +109,73 @@ export default function MainScreen() {
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
   const lastBackPressRef = useRef<number>(0);
+  
+  // Swipe animation
+  const translateX = useRef(new Animated.Value(0)).current;
+  const currentIndexRef = useRef(currentCategoryIndex);
+
+  useEffect(() => {
+    currentIndexRef.current = currentCategoryIndex;
+  }, [currentCategoryIndex]);
+
+  // Handle swipe gesture
+  const onGestureEvent = Animated.event(
+    [{ nativeEvent: { translationX: translateX } }],
+    { useNativeDriver: true }
+  );
+
+  const onHandlerStateChange = (event: any) => {
+    if (event.nativeEvent.state === State.END) {
+      const { translationX: tx, velocityX } = event.nativeEvent;
+      const currentIdx = currentIndexRef.current;
+      
+      // Determine if swipe should trigger page change
+      const shouldSwipeLeft = (tx < -SWIPE_THRESHOLD || velocityX < -500) && currentIdx < categories.length - 1;
+      const shouldSwipeRight = (tx > SWIPE_THRESHOLD || velocityX > 500) && currentIdx > 0;
+      
+      if (shouldSwipeLeft) {
+        // Animate out to left then change category
+        Animated.timing(translateX, {
+          toValue: -SCREEN_WIDTH,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setCurrentCategoryIndex(currentIdx + 1);
+          translateX.setValue(SCREEN_WIDTH);
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 100,
+            friction: 15,
+          }).start();
+        });
+      } else if (shouldSwipeRight) {
+        // Animate out to right then change category
+        Animated.timing(translateX, {
+          toValue: SCREEN_WIDTH,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setCurrentCategoryIndex(currentIdx - 1);
+          translateX.setValue(-SCREEN_WIDTH);
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 100,
+            friction: 15,
+          }).start();
+        });
+      } else {
+        // Snap back
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 100,
+          friction: 15,
+        }).start();
+      }
+    }
+  };
 
   // Back button handler - app should NOT close on main screen
   useEffect(() => {
