@@ -68,6 +68,7 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
   const [selectedCallIds, setSelectedCallIds] = useState<string[]>([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [permissionRequested, setPermissionRequested] = useState(false);
+  const [showDebugLogs, setShowDebugLogs] = useState(false);
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
@@ -79,6 +80,26 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
   useEffect(() => {
     currentIndexRef.current = currentCategoryIndex;
   }, [currentCategoryIndex]);
+
+  // Copy logs to clipboard
+  const copyLogsToClipboard = async () => {
+    const logs = getAppLogs();
+    await Clipboard.setStringAsync(logs);
+    Alert.alert('Logs Copied', 'Debug logs have been copied to clipboard. You can paste them to share.');
+  };
+
+  // Share logs
+  const shareLogs = async () => {
+    const logs = getAppLogs();
+    try {
+      await Share.share({
+        message: logs,
+        title: 'SMS SmartView Debug Logs',
+      });
+    } catch (error) {
+      addLog('Error sharing logs', { error: String(error) });
+    }
+  };
 
   // Handle swipe gesture
   const onGestureEvent = Animated.event(
