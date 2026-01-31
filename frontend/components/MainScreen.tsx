@@ -245,17 +245,16 @@ export default function MainScreen() {
   const handleCategoryChange = useCallback((index: number) => {
     if (index >= 0 && index < categories.length) {
       setCurrentCategoryIndex(index);
-      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      // Navigate pager to the selected page
+      pagerRef.current?.setPage(index);
     }
   }, [categories.length]);
 
-  const handleSwipe = (direction: 'left' | 'right') => {
-    if (direction === 'left' && currentCategoryIndex < categories.length - 1) {
-      handleCategoryChange(currentCategoryIndex + 1);
-    } else if (direction === 'right' && currentCategoryIndex > 0) {
-      handleCategoryChange(currentCategoryIndex - 1);
-    }
-  };
+  // Handle page change from PagerView swipe
+  const onPageSelected = useCallback((event: any) => {
+    const newIndex = event.nativeEvent.position;
+    setCurrentCategoryIndex(newIndex);
+  }, []);
 
   const handleCategoryLongPress = (categoryKey: string) => {
     Alert.alert(
