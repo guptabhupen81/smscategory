@@ -9,9 +9,10 @@ const {
 const fs = require('fs');
 const path = require('path');
 
-const PACKAGE_NAME = 'react-native-get-sms-android';
+const SMS_PACKAGE_NAME = 'react-native-get-sms-android';
+const CALL_LOG_PACKAGE_NAME = 'react-native-call-log';
 
-// Add SMS permissions to AndroidManifest
+// Add SMS and Call Log permissions to AndroidManifest
 const withSmsPermissions = (config) => {
   return withAndroidManifest(config, async (config) => {
     const manifest = config.modResults.manifest;
@@ -23,6 +24,8 @@ const withSmsPermissions = (config) => {
     const permissions = [
       'android.permission.READ_SMS',
       'android.permission.RECEIVE_SMS',
+      'android.permission.READ_CALL_LOG',
+      'android.permission.READ_CONTACTS',
     ];
     
     permissions.forEach(permission => {
@@ -40,42 +43,61 @@ const withSmsPermissions = (config) => {
   });
 };
 
-// Add native module to settings.gradle
+// Add native modules to settings.gradle
 const withSmsSettingsGradle = (config) => {
   return withSettingsGradle(config, (config) => {
-    const contents = config.modResults.contents;
+    let contents = config.modResults.contents;
     
-    const includeStatement = `include ':${PACKAGE_NAME}'`;
-    const projectDir = `project(':${PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${PACKAGE_NAME}/android')`;
-    
-    if (!contents.includes(PACKAGE_NAME)) {
-      config.modResults.contents = contents + `\n${includeStatement}\n${projectDir}\n`;
+    // Add SMS package
+    if (!contents.includes(SMS_PACKAGE_NAME)) {
+      const includeStatement = `include ':${SMS_PACKAGE_NAME}'`;
+      const projectDir = `project(':${SMS_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${SMS_PACKAGE_NAME}/android')`;
+      contents = contents + `\n${includeStatement}\n${projectDir}\n`;
     }
     
+    // Add Call Log package
+    if (!contents.includes(CALL_LOG_PACKAGE_NAME)) {
+      const includeStatement = `include ':${CALL_LOG_PACKAGE_NAME}'`;
+      const projectDir = `project(':${CALL_LOG_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${CALL_LOG_PACKAGE_NAME}/android')`;
+      contents = contents + `\n${includeStatement}\n${projectDir}\n`;
+    }
+    
+    config.modResults.contents = contents;
     return config;
   });
 };
 
-// Add dependency to app/build.gradle
+// Add dependencies to app/build.gradle
 const withSmsBuildGradle = (config) => {
   return withAppBuildGradle(config, (config) => {
-    const contents = config.modResults.contents;
+    let contents = config.modResults.contents;
     
-    const dependency = `implementation project(':${PACKAGE_NAME}')`;
+    const dependenciesRegex = /dependencies\s*\{/;
     
-    if (!contents.includes(PACKAGE_NAME)) {
-      const dependenciesRegex = /dependencies\s*\{/;
-      config.modResults.contents = contents.replace(
+    // Add SMS dependency
+    if (!contents.includes(SMS_PACKAGE_NAME)) {
+      const dependency = `implementation project(':${SMS_PACKAGE_NAME}')`;
+      contents = contents.replace(
         dependenciesRegex,
         `dependencies {\n    ${dependency}`
       );
     }
     
+    // Add Call Log dependency
+    if (!contents.includes(CALL_LOG_PACKAGE_NAME)) {
+      const dependency = `implementation project(':${CALL_LOG_PACKAGE_NAME}')`;
+      contents = contents.replace(
+        dependenciesRegex,
+        `dependencies {\n    ${dependency}`
+      );
+    }
+    
+    config.modResults.contents = contents;
     return config;
   });
 };
 
-// Register SMS package in MainApplication
+// Register packages in MainApplication
 const withSmsMainApplication = (config) => {
   return withMainApplication(config, (config) => {
     let contents = config.modResults.contents;
@@ -83,48 +105,57 @@ const withSmsMainApplication = (config) => {
     
     if (language === 'kt' || contents.includes('class MainApplication')) {
       // Kotlin MainApplication
-      const importLine = 'import com.react.SmsPackage';
+      const smsImportLine = 'import com.react.SmsPackage';
+      const callLogImportLine = 'import com.reactnativecalllog.CallLogPackage';
       
-      // Add import if not exists
-      if (!contents.includes(importLine)) {
-        // Find the package declaration and add import after it
+      // Add SMS import
+      if (!contents.includes(smsImportLine)) {
         contents = contents.replace(
           /(package\s+[\w.]+)/,
-          `$1\n\n${importLine}`
+          `$1\n\n${smsImportLine}`
         );
       }
       
-      // Add package to getPackages - Expo SDK 54 uses a different approach
-      if (!contents.includes('SmsPackage()')) {
-        // Look for PackageList pattern
-        if (contents.includes('PackageList(this).packages')) {
+      // Add Call Log import
+      if (!contents.includes(callLogImportLine)) {
+        contents = contents.replace(
+          /(package\s+[\w.]+)/,
+          `$1\n${callLogImportLine}`
+        );
+      }
+      
+      // Add packages
+      if (contents.includes('PackageList(this).packages')) {
+        if (!contents.includes('SmsPackage()')) {
           contents = contents.replace(
             /PackageList\(this\)\.packages/g,
-            'PackageList(this).packages.apply { add(SmsPackage()) }'
-          );
-        } else if (contents.includes('override fun getPackages()')) {
-          // Try alternative pattern for override fun getPackages
-          contents = contents.replace(
-            /(override\s+fun\s+getPackages\s*\(\s*\)\s*:\s*List<ReactPackage>\s*(?:=|{))/,
-            `$1\n        // @generated begin sms-package - expoass custom code\n        val packages = `
+            'PackageList(this).packages.apply { add(SmsPackage()); add(CallLogPackage()) }'
           );
         }
       }
     } else {
       // Java MainApplication
-      const importLine = 'import com.react.SmsPackage;';
+      const smsImportLine = 'import com.react.SmsPackage;';
+      const callLogImportLine = 'import com.reactnativecalllog.CallLogPackage;';
       
-      if (!contents.includes(importLine)) {
+      if (!contents.includes(smsImportLine)) {
         contents = contents.replace(
           /(package\s+[\w.]+;)/,
-          `$1\n\n${importLine}`
+          `$1\n\n${smsImportLine}`
+        );
+      }
+      
+      if (!contents.includes(callLogImportLine)) {
+        contents = contents.replace(
+          /(package\s+[\w.]+;)/,
+          `$1\n${callLogImportLine}`
         );
       }
       
       if (!contents.includes('new SmsPackage()')) {
         contents = contents.replace(
           /(List<ReactPackage>\s+packages\s*=\s*new\s+PackageList\(this\)\.getPackages\(\);)/,
-          `$1\n            packages.add(new SmsPackage());`
+          `$1\n            packages.add(new SmsPackage());\n            packages.add(new CallLogPackage());`
         );
       }
     }
@@ -134,20 +165,22 @@ const withSmsMainApplication = (config) => {
   });
 };
 
-// Create react-native.config.js for the package if it doesn't exist
+// Create react-native.config.js for packages if needed
 const withSmsNativeConfig = (config) => {
   return withDangerousMod(config, [
     'android',
     async (config) => {
       const projectRoot = config.modRequest.projectRoot;
-      const configPath = path.join(
+      
+      // SMS package config
+      const smsConfigPath = path.join(
         projectRoot, 
         'node_modules', 
-        PACKAGE_NAME, 
+        SMS_PACKAGE_NAME, 
         'react-native.config.js'
       );
       
-      const configContent = `module.exports = {
+      const smsConfigContent = `module.exports = {
   dependency: {
     platforms: {
       android: {
@@ -161,10 +194,10 @@ const withSmsNativeConfig = (config) => {
 `;
       
       try {
-        fs.writeFileSync(configPath, configContent);
-        console.log(`Created ${configPath}`);
+        fs.writeFileSync(smsConfigPath, smsConfigContent);
+        console.log(`Created ${smsConfigPath}`);
       } catch (error) {
-        console.log(`Could not create config: ${error.message}`);
+        console.log(`Could not create SMS config: ${error.message}`);
       }
       
       return config;
@@ -182,4 +215,4 @@ const withSmsReader = (config) => {
   return config;
 };
 
-module.exports = createRunOncePlugin(withSmsReader, PACKAGE_NAME, '2.1.0');
+module.exports = createRunOncePlugin(withSmsReader, SMS_PACKAGE_NAME, '2.1.0');
