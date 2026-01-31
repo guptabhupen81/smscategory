@@ -16,7 +16,9 @@ import {
   ActivityIndicator,
   Platform,
   Linking,
+  Animated,
 } from 'react-native';
+import { GestureHandlerRootView, PanGestureHandler, State } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,6 +30,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
+const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.25;
 const TAB_WIDTH = 85;
 
 const DEFAULT_CATEGORIES = [
