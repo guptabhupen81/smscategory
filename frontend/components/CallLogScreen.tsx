@@ -522,11 +522,47 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
             <Text style={styles.selectionCount}>{selectedCallIds.length}</Text>
           </>
         ) : (
-          <TouchableOpacity onPress={onRefresh} style={styles.headerButton}>
-            <MaterialIcons name="refresh" size={24} color={THEME.textOnPrimary} />
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity onPress={() => setShowDebugLogs(true)} style={styles.headerButton}>
+              <MaterialIcons name="bug-report" size={24} color={THEME.textOnPrimary} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onRefresh} style={styles.headerButton}>
+              <MaterialIcons name="refresh" size={24} color={THEME.textOnPrimary} />
+            </TouchableOpacity>
+          </>
         )}
       </View>
+
+      {/* Debug Logs Modal */}
+      <Modal
+        visible={showDebugLogs}
+        animationType="slide"
+        onRequestClose={() => setShowDebugLogs(false)}
+      >
+        <SafeAreaView style={styles.debugContainer}>
+          <View style={styles.debugHeader}>
+            <TouchableOpacity onPress={() => setShowDebugLogs(false)} style={styles.debugCloseBtn}>
+              <MaterialIcons name="close" size={24} color={THEME.textPrimary} />
+            </TouchableOpacity>
+            <Text style={styles.debugTitle}>Debug Logs</Text>
+            <View style={styles.debugActions}>
+              <TouchableOpacity onPress={copyLogsToClipboard} style={styles.debugActionBtn}>
+                <MaterialIcons name="content-copy" size={20} color={THEME.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={shareLogs} style={styles.debugActionBtn}>
+                <MaterialIcons name="share" size={20} color={THEME.primary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <ScrollView style={styles.debugLogScroll}>
+            <Text style={styles.debugLogText}>{getAppLogs() || 'No logs yet'}</Text>
+          </ScrollView>
+          <Text style={styles.debugNote}>
+            Tap Copy or Share to send logs for debugging.{'\n'}
+            Log file path: In-memory (use Copy/Share)
+          </Text>
+        </SafeAreaView>
+      </Modal>
 
       {/* Category Tabs */}
       <View style={styles.tabContainer}>
