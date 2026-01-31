@@ -3,14 +3,10 @@ import { PermissionsAndroid, Platform, Alert, AppState, AppStateStatus, NativeMo
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Contacts from 'expo-contacts';
 
-// Import Call Log native module - available after EAS build with config plugin
-let CallLog: any = null;
-try {
-  CallLog = require('react-native-call-log').default;
-  console.log('CallLog module loaded successfully');
-} catch (error) {
-  console.log('CallLog module not available (requires APK build):', error);
-}
+// Call Log reading is not available in Expo Go or standard Expo builds
+// It requires a custom dev client with native module linking
+// For now, we show empty state and the UI is ready for when native support is added
+const CallLog: any = null;
 
 // Check if running in Expo Go (limited native module support)
 const isExpoGo = !NativeModules.ExpoUpdates;
