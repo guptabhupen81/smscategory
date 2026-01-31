@@ -675,64 +675,52 @@ export default function MainScreen() {
         </View>
       </View>
 
-      {/* Conversations List with SwipeablePager for smooth swipe */}
-      <SwipeablePager
-        ref={pagerRef}
-        currentIndex={currentCategoryIndex}
-        onPageSelected={onPageSelected}
-      >
-        {categories.map((cat) => {
-          const categoryConversations = getConversationsForCategory(cat.key);
-          return (
-            <View key={cat.key} style={styles.pageContainer}>
-              <FlatList
-                data={categoryConversations}
-                renderItem={({ item }) => (
-                  <TouchableOpacity
-                    style={styles.conversationItem}
-                    onPress={() => setSelectedConversation(item)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
-                      <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
-                    </View>
-                    <View style={styles.conversationContent}>
-                      <View style={styles.conversationHeader}>
-                        <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
-                        <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
-                      </View>
-                      <View style={styles.messagePreview}>
-                        <Text style={styles.lastMessage} numberOfLines={2}>{item.lastMessage.body}</Text>
-                        {item.messages.length > 1 && (
-                          <View style={styles.badge}>
-                            <Text style={styles.badgeText}>{item.messages.length}</Text>
-                          </View>
-                        )}
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                )}
-                keyExtractor={item => `${cat.key}-${item.sender}`}
-                contentContainerStyle={categoryConversations.length === 0 ? styles.emptyListContent : styles.listContent}
-                showsVerticalScrollIndicator={true}
-                bounces={true}
-                refreshControl={
-                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
-                }
-                ListEmptyComponent={
-                  <View style={styles.emptyContainer}>
-                    <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
-                    <Text style={styles.emptyText}>No messages</Text>
-                    <Text style={styles.emptySubText}>
-                      {searchQuery ? 'No messages match your search' : `No ${cat.label} messages`}
-                    </Text>
-                  </View>
-                }
-              />
+      {/* Conversations List - Show current category */}
+      <FlatList
+        ref={flatListRef}
+        data={conversations}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.conversationItem}
+            onPress={() => setSelectedConversation(item)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
+              <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
             </View>
-          );
-        })}
-      </SwipeablePager>
+            <View style={styles.conversationContent}>
+              <View style={styles.conversationHeader}>
+                <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
+                <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
+              </View>
+              <View style={styles.messagePreview}>
+                <Text style={styles.lastMessage} numberOfLines={2}>{item.lastMessage.body}</Text>
+                {item.messages.length > 1 && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{item.messages.length}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </TouchableOpacity>
+        )}
+        keyExtractor={item => `${currentCategory}-${item.sender}`}
+        contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
+        showsVerticalScrollIndicator={true}
+        bounces={true}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
+            <Text style={styles.emptyText}>No messages</Text>
+            <Text style={styles.emptySubText}>
+              {searchQuery ? 'No messages match your search' : `No ${categories[currentCategoryIndex]?.label || ''} messages`}
+            </Text>
+          </View>
+        }
+      />
 
       {/* Menu Modal */}
       <Modal visible={showMenu} transparent animationType="fade" onRequestClose={() => setShowMenu(false)}>
