@@ -699,6 +699,8 @@ const styles = StyleSheet.create({
   permissionText: { fontSize: 14 * fontScale, color: THEME.textSecondary, textAlign: 'center', marginTop: 12 },
   permissionButton: { backgroundColor: THEME.primary, paddingVertical: 14, paddingHorizontal: 32, borderRadius: 10, marginTop: 24 },
   permissionButtonText: { color: THEME.textOnPrimary, fontSize: 16 * fontScale, fontWeight: '600' },
+  gestureContainer: { flex: 1 },
+  animatedContainer: { flex: 1 },
   tabContainer: { backgroundColor: THEME.surface, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: THEME.border },
   tabScrollContent: { paddingHorizontal: 8 },
   tab: { flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 8, marginHorizontal: 3, borderRadius: 12, backgroundColor: THEME.primaryLight + '15', width: TAB_WIDTH - 6, minWidth: TAB_WIDTH - 6 },
