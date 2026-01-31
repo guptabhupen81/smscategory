@@ -15,12 +15,14 @@ import {
   BackHandler,
   ActivityIndicator,
   Animated,
+  Share,
 } from 'react-native';
 import { GestureHandlerRootView, PanGestureHandler, State } from 'react-native-gesture-handler';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCallLog, CallerGroup, CallLogEntry } from '../contexts/CallLogContext';
+import { useCallLog, CallerGroup, CallLogEntry, getAppLogs, addLog } from '../contexts/CallLogContext';
 import { THEME, SHADOWS } from '../constants/theme';
+import * as Clipboard from 'expo-clipboard';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
