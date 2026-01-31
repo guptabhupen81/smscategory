@@ -69,6 +69,69 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
+  
+  // Swipe animation
+  const translateX = useRef(new Animated.Value(0)).current;
+  const currentIndexRef = useRef(currentCategoryIndex);
+
+  useEffect(() => {
+    currentIndexRef.current = currentCategoryIndex;
+  }, [currentCategoryIndex]);
+
+  // Handle swipe gesture
+  const onGestureEvent = Animated.event(
+    [{ nativeEvent: { translationX: translateX } }],
+    { useNativeDriver: true }
+  );
+
+  const onHandlerStateChange = (event: any) => {
+    if (event.nativeEvent.state === State.END) {
+      const { translationX: tx, velocityX } = event.nativeEvent;
+      const currentIdx = currentIndexRef.current;
+      
+      const shouldSwipeLeft = (tx < -SWIPE_THRESHOLD || velocityX < -500) && currentIdx < CALL_CATEGORIES.length - 1;
+      const shouldSwipeRight = (tx > SWIPE_THRESHOLD || velocityX > 500) && currentIdx > 0;
+      
+      if (shouldSwipeLeft) {
+        Animated.timing(translateX, {
+          toValue: -SCREEN_WIDTH,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setCurrentCategoryIndex(currentIdx + 1);
+          translateX.setValue(SCREEN_WIDTH);
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 100,
+            friction: 15,
+          }).start();
+        });
+      } else if (shouldSwipeRight) {
+        Animated.timing(translateX, {
+          toValue: SCREEN_WIDTH,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setCurrentCategoryIndex(currentIdx - 1);
+          translateX.setValue(-SCREEN_WIDTH);
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 100,
+            friction: 15,
+          }).start();
+        });
+      } else {
+        Animated.spring(translateX, {
+          toValue: 0,
+          useNativeDriver: true,
+          tension: 100,
+          friction: 15,
+        }).start();
+      }
+    }
+  };
 
   // Request permission on mount
   useEffect(() => {
