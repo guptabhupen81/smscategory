@@ -53,9 +53,6 @@ const withSmsSettingsGradle = (config) => {
       const projectDir = `project(':${SMS_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${SMS_PACKAGE_NAME}/android')`;
       contents = contents + `\n${includeStatement}\n${projectDir}\n`;
     }
-      const projectDir = `project(':${CALL_LOG_PACKAGE_NAME}').projectDir = new File(rootProject.projectDir, '../node_modules/${CALL_LOG_PACKAGE_NAME}/android')`;
-      contents = contents + `\n${includeStatement}\n${projectDir}\n`;
-    }
     
     config.modResults.contents = contents;
     return config;
@@ -69,18 +66,9 @@ const withSmsBuildGradle = (config) => {
     
     const dependenciesRegex = /dependencies\s*\{/;
     
-    // Add SMS dependency
+    // Add SMS dependency only
     if (!contents.includes(SMS_PACKAGE_NAME)) {
       const dependency = `implementation project(':${SMS_PACKAGE_NAME}')`;
-      contents = contents.replace(
-        dependenciesRegex,
-        `dependencies {\n    ${dependency}`
-      );
-    }
-    
-    // Add Call Log dependency
-    if (!contents.includes(CALL_LOG_PACKAGE_NAME)) {
-      const dependency = `implementation project(':${CALL_LOG_PACKAGE_NAME}')`;
       contents = contents.replace(
         dependenciesRegex,
         `dependencies {\n    ${dependency}`
@@ -92,7 +80,7 @@ const withSmsBuildGradle = (config) => {
   });
 };
 
-// Register packages in MainApplication
+// Register SMS package in MainApplication
 const withSmsMainApplication = (config) => {
   return withMainApplication(config, (config) => {
     let contents = config.modResults.contents;
@@ -101,7 +89,6 @@ const withSmsMainApplication = (config) => {
     if (language === 'kt' || contents.includes('class MainApplication')) {
       // Kotlin MainApplication
       const smsImportLine = 'import com.react.SmsPackage';
-      const callLogImportLine = 'import com.reactnativecalllog.CallLogPackage';
       
       // Add SMS import
       if (!contents.includes(smsImportLine)) {
@@ -111,27 +98,18 @@ const withSmsMainApplication = (config) => {
         );
       }
       
-      // Add Call Log import
-      if (!contents.includes(callLogImportLine)) {
-        contents = contents.replace(
-          /(package\s+[\w.]+)/,
-          `$1\n${callLogImportLine}`
-        );
-      }
-      
-      // Add packages
+      // Add package
       if (contents.includes('PackageList(this).packages')) {
         if (!contents.includes('SmsPackage()')) {
           contents = contents.replace(
             /PackageList\(this\)\.packages/g,
-            'PackageList(this).packages.apply { add(SmsPackage()); add(CallLogPackage()) }'
+            'PackageList(this).packages.apply { add(SmsPackage()) }'
           );
         }
       }
     } else {
       // Java MainApplication
       const smsImportLine = 'import com.react.SmsPackage;';
-      const callLogImportLine = 'import com.reactnativecalllog.CallLogPackage;';
       
       if (!contents.includes(smsImportLine)) {
         contents = contents.replace(
@@ -140,17 +118,10 @@ const withSmsMainApplication = (config) => {
         );
       }
       
-      if (!contents.includes(callLogImportLine)) {
-        contents = contents.replace(
-          /(package\s+[\w.]+;)/,
-          `$1\n${callLogImportLine}`
-        );
-      }
-      
       if (!contents.includes('new SmsPackage()')) {
         contents = contents.replace(
           /(List<ReactPackage>\s+packages\s*=\s*new\s+PackageList\(this\)\.getPackages\(\);)/,
-          `$1\n            packages.add(new SmsPackage());\n            packages.add(new CallLogPackage());`
+          `$1\n            packages.add(new SmsPackage());`
         );
       }
     }
@@ -160,7 +131,7 @@ const withSmsMainApplication = (config) => {
   });
 };
 
-// Create react-native.config.js for packages if needed
+// Create react-native.config.js for SMS package if needed
 const withSmsNativeConfig = (config) => {
   return withDangerousMod(config, [
     'android',
