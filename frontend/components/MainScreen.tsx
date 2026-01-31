@@ -881,6 +881,8 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   loadingText: { fontSize: 18 * fontScale, fontWeight: '600', color: THEME.textPrimary, marginTop: 16 },
   loadingSubText: { fontSize: 14 * fontScale, color: THEME.textLight, marginTop: 8 },
+  gestureContainer: { flex: 1 },
+  animatedContainer: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.primary, paddingHorizontal: 16, paddingVertical: 12 },
   headerTitle: { fontSize: 20 * fontScale, fontWeight: '700', color: THEME.textOnPrimary, flex: 1 },
   headerTitleContainer: { flex: 1, marginLeft: 8 },
