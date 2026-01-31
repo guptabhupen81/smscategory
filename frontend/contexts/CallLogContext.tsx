@@ -1,6 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
-import { PermissionsAndroid, Platform, Alert, AppState, AppStateStatus, NativeModules } from 'react-native';
+import { PermissionsAndroid, Platform, Alert, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Contacts from 'expo-contacts';
+
+// Import call log module
+let CallLog: any = null;
+try {
+  CallLog = require('react-native-call-log').default;
+  console.log('CallLog module loaded');
+} catch (error) {
+  console.log('CallLog module not available:', error);
+}
 
 // Call Log Entry interface
 export interface CallLogEntry {
