@@ -66,7 +66,6 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
-  const pagerRef = useRef<PagerView>(null);
 
   // Request permission on mount
   useEffect(() => {
