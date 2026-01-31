@@ -17,7 +17,6 @@ import {
   Platform,
   Linking,
 } from 'react-native';
-import PagerView from 'react-native-pager-view';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +25,12 @@ import { THEME, SHADOWS } from '../constants/theme';
 import OnboardingScreen from '../components/OnboardingScreen';
 import CallLogScreen from '../components/CallLogScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Conditionally import PagerView (only works on native)
+let PagerView: any = null;
+if (Platform.OS !== 'web') {
+  PagerView = require('react-native-pager-view').default;
+}
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
