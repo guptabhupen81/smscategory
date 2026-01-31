@@ -25,7 +25,6 @@ import { THEME, SHADOWS } from '../constants/theme';
 import OnboardingScreen from '../components/OnboardingScreen';
 import CallLogScreen from '../components/CallLogScreen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import SwipeablePager from './SwipeablePager';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
