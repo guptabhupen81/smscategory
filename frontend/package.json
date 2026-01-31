@@ -19,6 +19,7 @@
     "@types/react": "~19.1.10",
     "expo": "^54.0.32",
     "expo-blur": "~15.0.8",
+    "expo-call-log": "./modules/expo-call-log",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.13",
     "expo-contacts": "^15.0.11",
