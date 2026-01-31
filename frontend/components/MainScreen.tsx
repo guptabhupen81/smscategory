@@ -105,7 +105,6 @@ export default function MainScreen() {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
-  const pagerRef = useRef<PagerView>(null);
   const lastBackPressRef = useRef<number>(0);
 
   // Back button handler - app should NOT close on main screen
