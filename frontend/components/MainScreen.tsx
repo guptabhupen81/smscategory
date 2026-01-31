@@ -653,69 +653,77 @@ export default function MainScreen() {
         
         <View style={styles.navArrows}>
           {currentCategoryIndex > 0 && (
-            <TouchableOpacity style={styles.navArrowLeft} onPress={() => handleSwipe('right')}>
+            <TouchableOpacity style={styles.navArrowLeft} onPress={() => handleCategoryChange(currentCategoryIndex - 1)}>
               <MaterialIcons name="chevron-left" size={24} color={THEME.primary} />
             </TouchableOpacity>
           )}
           {currentCategoryIndex < categories.length - 1 && (
-            <TouchableOpacity style={styles.navArrowRight} onPress={() => handleSwipe('left')}>
+            <TouchableOpacity style={styles.navArrowRight} onPress={() => handleCategoryChange(currentCategoryIndex + 1)}>
               <MaterialIcons name="chevron-right" size={24} color={THEME.primary} />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* Conversations List */}
-      <Animated.View
-        style={[styles.listContainer, { transform: [{ translateX: swipeAnim }] }]}
-        {...panResponder.panHandlers}
+      {/* Conversations List with PagerView for smooth swipe */}
+      <PagerView
+        ref={pagerRef}
+        style={styles.pagerView}
+        initialPage={0}
+        onPageSelected={onPageSelected}
       >
-        <FlatList
-          ref={flatListRef}
-          data={conversations}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.conversationItem}
-              onPress={() => setSelectedConversation(item)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
-                <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
-              </View>
-              <View style={styles.conversationContent}>
-                <View style={styles.conversationHeader}>
-                  <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
-                  <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
-                </View>
-                <View style={styles.messagePreview}>
-                  <Text style={styles.lastMessage} numberOfLines={2}>{item.lastMessage.body}</Text>
-                  {item.messages.length > 1 && (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{item.messages.length}</Text>
+        {categories.map((cat) => {
+          const categoryConversations = getConversationsForCategory(cat.key);
+          return (
+            <View key={cat.key} style={styles.pageContainer}>
+              <FlatList
+                data={categoryConversations}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.conversationItem}
+                    onPress={() => setSelectedConversation(item)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.avatar, { backgroundColor: getCategoryColor(item.category) }]}>
+                      <MaterialIcons name={getCategoryIcon(item.category) as any} size={24} color="#FFFFFF" />
                     </View>
-                  )}
-                </View>
-              </View>
-            </TouchableOpacity>
-          )}
-          keyExtractor={item => item.sender}
-          contentContainerStyle={conversations.length === 0 ? styles.emptyListContent : styles.listContent}
-          showsVerticalScrollIndicator={true}
-          bounces={true}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
-              <Text style={styles.emptyText}>No messages</Text>
-              <Text style={styles.emptySubText}>
-                {searchQuery ? 'No messages match your search' : 'Pull down to refresh'}
-              </Text>
+                    <View style={styles.conversationContent}>
+                      <View style={styles.conversationHeader}>
+                        <Text style={styles.senderName} numberOfLines={1}>{item.sender}</Text>
+                        <Text style={styles.timestamp}>{formatDate(item.lastDate)}</Text>
+                      </View>
+                      <View style={styles.messagePreview}>
+                        <Text style={styles.lastMessage} numberOfLines={2}>{item.lastMessage.body}</Text>
+                        {item.messages.length > 1 && (
+                          <View style={styles.badge}>
+                            <Text style={styles.badgeText}>{item.messages.length}</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                )}
+                keyExtractor={item => `${cat.key}-${item.sender}`}
+                contentContainerStyle={categoryConversations.length === 0 ? styles.emptyListContent : styles.listContent}
+                showsVerticalScrollIndicator={true}
+                bounces={true}
+                refreshControl={
+                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
+                }
+                ListEmptyComponent={
+                  <View style={styles.emptyContainer}>
+                    <MaterialIcons name="chat-bubble-outline" size={64} color={THEME.textLight} />
+                    <Text style={styles.emptyText}>No messages</Text>
+                    <Text style={styles.emptySubText}>
+                      {searchQuery ? 'No messages match your search' : `No ${cat.label} messages`}
+                    </Text>
+                  </View>
+                }
+              />
             </View>
-          }
-        />
-      </Animated.View>
+          );
+        })}
+      </PagerView>
 
       {/* Menu Modal */}
       <Modal visible={showMenu} transparent animationType="fade" onRequestClose={() => setShowMenu(false)}>
