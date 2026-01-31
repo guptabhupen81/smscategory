@@ -14,7 +14,9 @@ import {
   ScrollView,
   BackHandler,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
+import { GestureHandlerRootView, PanGestureHandler, State } from 'react-native-gesture-handler';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCallLog, CallerGroup, CallLogEntry } from '../contexts/CallLogContext';
@@ -23,6 +25,7 @@ import { THEME, SHADOWS } from '../constants/theme';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const fontScale = PixelRatio.getFontScale();
 const TAB_WIDTH = 85;
+const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.25;
 
 const CALL_CATEGORIES = [
   { key: 'all', label: 'All', icon: 'phone' },
