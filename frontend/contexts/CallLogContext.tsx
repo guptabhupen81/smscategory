@@ -80,14 +80,6 @@ export const useCallLog = () => {
   return context;
 };
 
-// Try to get CallLog native module
-let CallLogModule: any = null;
-try {
-  CallLogModule = NativeModules.CallLog || null;
-} catch (e) {
-  console.log('CallLog native module not available');
-}
-
 export function CallLogProvider({ children }: { children: ReactNode }) {
   const [callLogs, setCallLogs] = useState<CallLogEntry[]>([]);
   const [loading, setLoading] = useState(false);
