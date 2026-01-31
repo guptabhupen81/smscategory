@@ -67,44 +67,7 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
 
   const tabScrollRef = useRef<ScrollView>(null);
   const flatListRef = useRef<FlatList>(null);
-  
-  // Swipe animation
-  const swipeAnim = useRef(new Animated.Value(0)).current;
-  const currentIndexRef = useRef(currentCategoryIndex);
-
-  useEffect(() => {
-    currentIndexRef.current = currentCategoryIndex;
-  }, [currentCategoryIndex]);
-
-  // PanResponder for swipe gestures
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 2 && Math.abs(gestureState.dx) > 15;
-      },
-      onPanResponderMove: (_, gestureState) => {
-        swipeAnim.setValue(gestureState.dx);
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        const swipeThreshold = SCREEN_WIDTH * 0.2;
-        const currentIdx = currentIndexRef.current;
-        
-        if (gestureState.dx > swipeThreshold && currentIdx > 0) {
-          setCurrentCategoryIndex(currentIdx - 1);
-        } else if (gestureState.dx < -swipeThreshold && currentIdx < CALL_CATEGORIES.length - 1) {
-          setCurrentCategoryIndex(currentIdx + 1);
-        }
-        
-        Animated.spring(swipeAnim, {
-          toValue: 0,
-          useNativeDriver: true,
-          tension: 100,
-          friction: 10,
-        }).start();
-      },
-    })
-  ).current;
+  const pagerRef = useRef<PagerView>(null);
 
   // Request permission on mount
   useEffect(() => {
