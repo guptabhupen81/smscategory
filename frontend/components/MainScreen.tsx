@@ -199,21 +199,22 @@ export default function MainScreen() {
 
   const currentCategory = categories[currentCategoryIndex]?.key || 'all';
 
-  const filteredMessages = currentCategory === 'all'
-    ? messages
-    : messages.filter(m => m.category === currentCategory);
+  // Helper function to get conversations for a specific category
+  const getConversationsForCategory = useCallback((categoryKey: string) => {
+    const filteredMsgs = categoryKey === 'all'
+      ? messages
+      : messages.filter(m => m.category === categoryKey);
+    
+    const searchFiltered = searchQuery.trim()
+      ? filteredMsgs.filter(m =>
+          m.body.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          m.displayAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          m.address.toLowerCase().includes(searchQuery.toLowerCase())
+        )
+      : filteredMsgs;
 
-  const searchFilteredMessages = searchQuery.trim()
-    ? filteredMessages.filter(m =>
-        m.body.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.displayAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        m.address.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : filteredMessages;
-
-  const conversations: Conversation[] = React.useMemo(() => {
     const convMap = new Map<string, Conversation>();
-    searchFilteredMessages.forEach(msg => {
+    searchFiltered.forEach(msg => {
       const key = msg.displayAddress;
       if (convMap.has(key)) {
         const conv = convMap.get(key)!;
@@ -234,7 +235,12 @@ export default function MainScreen() {
       }
     });
     return Array.from(convMap.values()).sort((a, b) => b.lastDate - a.lastDate);
-  }, [searchFilteredMessages]);
+  }, [messages, searchQuery]);
+
+  // Current category conversations for backward compatibility
+  const conversations = React.useMemo(() => {
+    return getConversationsForCategory(currentCategory);
+  }, [currentCategory, getConversationsForCategory]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
