@@ -487,95 +487,103 @@ export default function CallLogScreen({ onBack }: CallLogScreenProps) {
         {/* Nav arrows */}
         <View style={styles.navArrows}>
           {currentCategoryIndex > 0 && (
-            <TouchableOpacity style={styles.navArrowLeft} onPress={() => handleSwipe('right')}>
+            <TouchableOpacity style={styles.navArrowLeft} onPress={() => handleCategoryChange(currentCategoryIndex - 1)}>
               <MaterialIcons name="chevron-left" size={24} color={THEME.primary} />
             </TouchableOpacity>
           )}
           {currentCategoryIndex < CALL_CATEGORIES.length - 1 && (
-            <TouchableOpacity style={styles.navArrowRight} onPress={() => handleSwipe('left')}>
+            <TouchableOpacity style={styles.navArrowRight} onPress={() => handleCategoryChange(currentCategoryIndex + 1)}>
               <MaterialIcons name="chevron-right" size={24} color={THEME.primary} />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* Caller Groups List with Swipe Animation */}
-      <Animated.View
-        style={[styles.listContainer, { transform: [{ translateX: swipeAnim }] }]}
-        {...panResponder.panHandlers}
+      {/* Caller Groups List with PagerView for smooth swipe */}
+      <PagerView
+        ref={pagerRef}
+        style={styles.pagerView}
+        initialPage={0}
+        onPageSelected={onPageSelected}
       >
-        <FlatList
-          ref={flatListRef}
-          data={filteredGroups}
-          renderItem={({ item }) => {
-            const isSpam = item.category === 'spam';
+        {CALL_CATEGORIES.map((cat) => {
+          const categoryGroups = getCallsByCategory(cat.key);
+          return (
+            <View key={cat.key} style={styles.pageContainer}>
+              <FlatList
+                data={categoryGroups}
+                renderItem={({ item }) => {
+                  const isSpam = item.category === 'spam';
 
-            return (
-              <TouchableOpacity
-                style={styles.callerItem}
-                onPress={() => setSelectedCaller(item)}
-                onLongPress={() => handleCallerLongPress(item)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.callerAvatar, isSpam && styles.spamAvatar]}>
-                  <MaterialIcons
-                    name={item.displayName ? 'person' : (isSpam ? 'block' : 'phone')}
-                    size={24}
-                    color={isSpam ? THEME.error : THEME.textOnPrimary}
-                  />
-                </View>
-                <View style={styles.callerContent}>
-                  <View style={styles.callerHeader}>
-                    <Text style={[styles.callerName, isSpam && styles.spamText]} numberOfLines={1}>
-                      {item.displayName || item.phoneNumber}
-                      {isSpam && ' (Spam)'}
-                    </Text>
-                    <Text style={styles.callerDate}>{formatDate(item.lastCall.timestamp)}</Text>
-                  </View>
-                  <View style={styles.callerInfo}>
-                    <View style={styles.callTypeIndicator}>
-                      <MaterialIcons
-                        name={getCallTypeIcon(item.lastCall.type) as any}
-                        size={14}
-                        color={getCallTypeColor(item.lastCall)}
-                      />
-                      <Text style={[styles.callInfoText, { color: getCallTypeColor(item.lastCall) }]}>
-                        {item.lastCall.type === 'incoming' ? 'Incoming' :
-                         item.lastCall.type === 'outgoing' ? 'Outgoing' :
-                         item.lastCall.type === 'missed' ? 'Missed' :
-                         item.lastCall.type === 'rejected' ? 'Declined' : 'Blocked'}
-                        {item.lastCall.duration > 0 && ` • ${formatDuration(item.lastCall.duration)}`}
-                      </Text>
-                    </View>
-                    {item.totalCalls > 1 && (
-                      <View style={styles.callCountBadge}>
-                        <Text style={styles.callCountText}>{item.totalCalls}</Text>
+                  return (
+                    <TouchableOpacity
+                      style={styles.callerItem}
+                      onPress={() => setSelectedCaller(item)}
+                      onLongPress={() => handleCallerLongPress(item)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[styles.callerAvatar, isSpam && styles.spamAvatar]}>
+                        <MaterialIcons
+                          name={item.displayName ? 'person' : (isSpam ? 'block' : 'phone')}
+                          size={24}
+                          color={isSpam ? THEME.error : THEME.textOnPrimary}
+                        />
                       </View>
-                    )}
+                      <View style={styles.callerContent}>
+                        <View style={styles.callerHeader}>
+                          <Text style={[styles.callerName, isSpam && styles.spamText]} numberOfLines={1}>
+                            {item.displayName || item.phoneNumber}
+                            {isSpam && ' (Spam)'}
+                          </Text>
+                          <Text style={styles.callerDate}>{formatDate(item.lastCall.timestamp)}</Text>
+                        </View>
+                        <View style={styles.callerInfo}>
+                          <View style={styles.callTypeIndicator}>
+                            <MaterialIcons
+                              name={getCallTypeIcon(item.lastCall.type) as any}
+                              size={14}
+                              color={getCallTypeColor(item.lastCall)}
+                            />
+                            <Text style={[styles.callInfoText, { color: getCallTypeColor(item.lastCall) }]}>
+                              {item.lastCall.type === 'incoming' ? 'Incoming' :
+                               item.lastCall.type === 'outgoing' ? 'Outgoing' :
+                               item.lastCall.type === 'missed' ? 'Missed' :
+                               item.lastCall.type === 'rejected' ? 'Declined' : 'Blocked'}
+                              {item.lastCall.duration > 0 && ` • ${formatDuration(item.lastCall.duration)}`}
+                            </Text>
+                          </View>
+                          {item.totalCalls > 1 && (
+                            <View style={styles.callCountBadge}>
+                              <Text style={styles.callCountText}>{item.totalCalls}</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                }}
+                keyExtractor={item => `${cat.key}-${item.phoneNumber}`}
+                contentContainerStyle={categoryGroups.length === 0 ? styles.emptyListContent : styles.listContent}
+                showsVerticalScrollIndicator={true}
+                refreshControl={
+                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
+                }
+                ListEmptyComponent={
+                  <View style={styles.emptyContainer}>
+                    <MaterialIcons name="phone-missed" size={64} color={THEME.textLight} />
+                    <Text style={styles.emptyText}>No call logs</Text>
+                    <Text style={styles.emptySubText}>
+                      {cat.key === 'spam' 
+                        ? 'No spam calls detected' 
+                        : `No ${cat.label.toLowerCase()} call logs`}
+                    </Text>
                   </View>
-                </View>
-              </TouchableOpacity>
-            );
-          }}
-          keyExtractor={item => item.phoneNumber}
-          contentContainerStyle={filteredGroups.length === 0 ? styles.emptyListContent : styles.listContent}
-          showsVerticalScrollIndicator={true}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[THEME.primary]} />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <MaterialIcons name="phone-missed" size={64} color={THEME.textLight} />
-              <Text style={styles.emptyText}>No call logs</Text>
-              <Text style={styles.emptySubText}>
-                {currentCategory === 'spam' 
-                  ? 'No spam calls detected' 
-                  : 'Call logs will appear here on Android device'}
-              </Text>
+                }
+              />
             </View>
-          }
-        />
-      </Animated.View>
+          );
+        })}
+      </PagerView>
 
       {/* Auto Delete Modal */}
       <Modal
