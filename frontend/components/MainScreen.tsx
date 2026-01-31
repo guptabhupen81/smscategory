@@ -675,11 +675,10 @@ export default function MainScreen() {
         </View>
       </View>
 
-      {/* Conversations List with PagerView for smooth swipe */}
-      <PagerView
+      {/* Conversations List with SwipeablePager for smooth swipe */}
+      <SwipeablePager
         ref={pagerRef}
-        style={styles.pagerView}
-        initialPage={0}
+        currentIndex={currentCategoryIndex}
         onPageSelected={onPageSelected}
       >
         {categories.map((cat) => {
@@ -733,7 +732,7 @@ export default function MainScreen() {
             </View>
           );
         })}
-      </PagerView>
+      </SwipeablePager>
 
       {/* Menu Modal */}
       <Modal visible={showMenu} transparent animationType="fade" onRequestClose={() => setShowMenu(false)}>
