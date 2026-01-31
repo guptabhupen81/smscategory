@@ -283,10 +283,6 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
     }
     setLoading(false);
   };
-      console.error('Error refreshing call logs:', error);
-    }
-    setLoading(false);
-  };
 
   // Helper to get date string (YYYY-MM-DD)
   const getDateString = (timestamp: number): string => {
