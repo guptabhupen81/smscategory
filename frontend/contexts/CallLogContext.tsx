@@ -173,21 +173,116 @@ export function CallLogProvider({ children }: { children: ReactNode }) {
   const refreshCallLogs = async () => {
     setLoading(true);
     try {
-      if (Platform.OS !== 'android' || !CallLogModule) {
-        // For web - empty state, no demo data
+      if (Platform.OS !== 'android' || !CallLog) {
+        // For web or when module not available - show empty state
+        console.log('CallLog module not available or not on Android');
         setCallLogs([]);
         setLoading(false);
         return;
       }
 
-      // Read ALL call logs - no limit
-      // Native module call would go here
-      // CallLogModule.load(-1) would read all logs
+      // Load contacts first to check if a number is a contact
+      try {
+        const { status } = await Contacts.requestPermissionsAsync();
+        if (status === 'granted') {
+          const { data } = await Contacts.getContactsAsync({
+            fields: [Contacts.Fields.PhoneNumbers],
+          });
+          const contactNumbers = new Set<string>();
+          data.forEach(contact => {
+            contact.phoneNumbers?.forEach(phone => {
+              // Normalize phone number (remove spaces, dashes, country code)
+              const normalized = phone.number?.replace(/[\s\-\(\)]/g, '').replace(/^\+\d{1,3}/, '');
+              if (normalized) {
+                contactNumbers.add(normalized);
+                // Also add last 10 digits
+                if (normalized.length >= 10) {
+                  contactNumbers.add(normalized.slice(-10));
+                }
+              }
+            });
+          });
+          setContacts(contactNumbers);
+        }
+      } catch (e) {
+        console.log('Could not load contacts:', e);
+      }
+
+      // Read ALL call logs
+      console.log('Reading call logs from device...');
+      const callLogData = await CallLog.load(-1); // -1 means no limit
+      console.log('Loaded call logs:', callLogData?.length || 0);
+
+      if (!callLogData || !Array.isArray(callLogData)) {
+        console.log('No call log data received');
+        setCallLogs([]);
+        setLoading(false);
+        return;
+      }
+
+      // Convert call log data to our format
+      const processedLogs: CallLogEntry[] = callLogData.map((call: any, index: number) => {
+        // Determine call type
+        let callType: CallLogEntry['type'] = 'incoming';
+        switch (call.type) {
+          case 'INCOMING':
+            callType = 'incoming';
+            break;
+          case 'OUTGOING':
+            callType = 'outgoing';
+            break;
+          case 'MISSED':
+            callType = 'missed';
+            break;
+          case 'REJECTED':
+            callType = 'rejected';
+            break;
+          case 'BLOCKED':
+            callType = 'blocked';
+            break;
+          default:
+            // Handle numeric types (1=incoming, 2=outgoing, 3=missed, 5=rejected, 6=blocked)
+            if (call.type === 1 || call.type === '1') callType = 'incoming';
+            else if (call.type === 2 || call.type === '2') callType = 'outgoing';
+            else if (call.type === 3 || call.type === '3') callType = 'missed';
+            else if (call.type === 5 || call.type === '5') callType = 'rejected';
+            else if (call.type === 6 || call.type === '6') callType = 'blocked';
+        }
+
+        return {
+          id: String(call.id || index),
+          phoneNumber: call.phoneNumber || call.number || 'Unknown',
+          displayName: call.name || call.cachedName || null,
+          duration: parseInt(call.duration) || 0,
+          timestamp: parseInt(call.timestamp) || parseInt(call.dateTime) || Date.now(),
+          type: callType,
+          isRead: true,
+          cachedName: call.cachedName || null,
+        };
+      });
+
+      // Sort by timestamp (newest first)
+      processedLogs.sort((a, b) => b.timestamp - a.timestamp);
       
-      // For now, we rely on native module integration
-      // The plugin will handle the native call log reading
+      setCallLogs(processedLogs);
+      
+      // Cache the call logs
+      await AsyncStorage.setItem(STORAGE_KEYS.CALL_LOGS_CACHE, JSON.stringify(processedLogs));
       
     } catch (error) {
+      console.error('Error refreshing call logs:', error);
+      // Load from cache if fresh fetch fails
+      try {
+        const cachedLogs = await AsyncStorage.getItem(STORAGE_KEYS.CALL_LOGS_CACHE);
+        if (cachedLogs) {
+          setCallLogs(JSON.parse(cachedLogs));
+        }
+      } catch (e) {
+        console.error('Error loading cached logs:', e);
+      }
+    }
+    setLoading(false);
+  };
       console.error('Error refreshing call logs:', error);
     }
     setLoading(false);
