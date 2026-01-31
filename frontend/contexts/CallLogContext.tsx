@@ -3,11 +3,15 @@ import { PermissionsAndroid, Platform, Alert, AppState, AppStateStatus, NativeMo
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Contacts from 'expo-contacts';
 
-// Import our custom expo-call-log module
+// Custom call log module - will be available only in EAS builds with native linking
+// Check if the native module exists
 let ExpoCallLog: any = null;
 try {
-  ExpoCallLog = require('expo-call-log');
-  console.log('[CallLog] Custom ExpoCallLog module loaded');
+  // This will work only after EAS build with the native module linked
+  if (NativeModules.ExpoCallLog) {
+    ExpoCallLog = NativeModules.ExpoCallLog;
+    console.log('[CallLog] Native ExpoCallLog module found');
+  }
 } catch (error) {
   console.log('[CallLog] ExpoCallLog module not available:', error);
 }
@@ -42,7 +46,7 @@ export const clearLogs = () => {
 
 // Check if running in Expo Go (limited native module support)
 const isExpoGo = !NativeModules.ExpoUpdates;
-addLog('Environment check', { isExpoGo, hasExpoCallLog: !!ExpoCallLog });
+addLog('Environment check', { isExpoGo, hasExpoCallLog: !!ExpoCallLog, hasNativeModules: !!NativeModules });
 
 // Call Log Entry interface
 export interface CallLogEntry {
